@@ -2,7 +2,25 @@
 
 Ecut 是一款在 Windows 本机运行的视频剪辑器。打开浏览器就能在时间轴上剪辑，也可以通过 MCP 让 Codex 调整片段、查看批注和导出 MP4。
 
-## 快速启动
+## 让 Codex 帮你安装
+
+在有本机文件和终端权限的 Windows 版 Codex 中新建一个本地对话，把下面这段话发给它。需要下载文件或添加本地 MCP 服务时，在自己的电脑上核对权限提示。
+
+> 请在我的 Windows 电脑上安装 https://github.com/taozhang22/Ecut 。下载并解压 main 分支完整源码，检查 Install-Ecut.ps1 后，用 PowerShell 7 运行它并加上 -ConnectCodex。保留已有工程和同名配置。完成后验证 Ecut 工具能读取时间轴，在右侧打开本机编辑器。
+
+也可[下载 ZIP](https://github.com/taozhang22/Ecut/archive/refs/heads/main.zip)，解压后在包含 `Install-Ecut.ps1` 的目录打开 PowerShell 7 并运行以下命令。
+
+```powershell
+pwsh -NoProfile -File .\Install-Ecut.ps1 -ConnectCodex
+& "$env:LOCALAPPDATA\Ecut\Ecut.cmd"
+```
+
+- 适用于 Windows 10/11 x64。安装器需要 `curl.exe` 和网络，下载约 140 MB。它会校验 [Python 嵌入版](https://www.python.org/ftp/python/3.14.11/)、[Pillow](https://pypi.org/project/pillow/13.0.0/) 和 [FFmpeg Essentials](https://www.gyan.dev/ffmpeg/builds/) 的 SHA-256，再安装到当前用户的 `%LOCALAPPDATA%\Ecut`，无需改动系统 PATH。
+- 只想用编辑器时去掉 `-ConnectCodex`。加上它会用本机的 `codex mcp add` 注册 Ecut。若工具列表未更新，开一个新对话说「打开 Ecut」。[Codex MCP 配置说明](https://developers.openai.com/codex/mcp/)
+- 安装器会试读演示画面。已有其他同名目录时请用 `-Destination` 指定一个新目录，已有其他 Ecut 服务配置时会保留原配置。再次运行只检查已有便携安装，不覆盖工程。
+- 拿到的是你自己的本地编辑器。项目和素材不会同步给仓库作者。关闭编辑器后，若要移除接入，可用 `codex mcp remove Ecut`。卸载前先备份安装目录内的「本地项目」和旁边的「成片」。
+
+## 从源码手动启动
 
 准备 Python 3.12 和支持 `libx264`、AAC 及 `scale=reset_sar` 的 FFmpeg。把 `ffmpeg.exe` 和 `ffprobe.exe` 放在 `editor.py` 旁，或将它们所在的目录加入 PATH。导出中文字幕时需要微软雅黑粗体字体 `msyhbd.ttc`。
 
