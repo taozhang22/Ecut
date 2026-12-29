@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Ecut · 视频剪辑</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/logo.svg?v=ecut1">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/review.css">
+<script defer src="/icons.js"></script>
+<script defer src="/review.js"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="logo"><img src="/logo.svg?v=ecut1" alt="" title="Ecut"><b>Ecut</b></div><i class="sep"></i>
+  <button id="projects" title="切换项目、新建或重命名"><span id="name">我的剪辑</span><i data-i="ChevronDown"></i></button>
+  <span id="demoMark" title="首次导入视频或图片将自动新建项目">示例</span>
+  <div class="spacer"></div>
+  <button class="primaryAlt" id="import"><i data-i="Plus"></i>导入</button>
+  <button class="primary" id="export"><i data-i="ArrowUpFromLine"></i>导出</button>
+</header>
+<main>
+  <aside id="library">
+    <div class="libTitle"><i data-i="FolderOpen"></i>素材库 <span id="mediaCount"></span><div class="spacer"></div><small class="libHint">双击添加到时间轴</small><button class="icon" id="libClose" title="收起素材库"><i data-i="X"></i></button></div>
+    <div id="assets"></div>
+    <div class="libfoot">双击素材添加到时间轴</div>
+  </aside>
+  <section id="viewer">
+   <div id="stage">
+    <div id="screen">
+      <div id="players"></div>
+      <canvas id="caption"></canvas>
+      <button id="tap" aria-label="预览或暂停"></button>
+      <div id="reviewSurface" hidden aria-label="点击标记位置，拖动框选区域"><div id="reviewShapes"></div></div>
+    </div>
+    <button id="blank" hidden>
+       <i data-i="FolderPlus" data-size="30"></i>
+       <b>导入视频或图片</b><span>也可以将文件拖到这里</span>
+    </button>
+   </div>
+   <div id="playbackBar">
+    <div id="seekStrip">
+      <div class="jumpGroup">
+        <button id="backOne" class="seekJump" data-delta="-1" aria-label="后退 1 秒" title="后退 1 秒（Shift + ←）" disabled><i data-i="Rewind" data-size="14"></i>1 秒</button>
+        <button id="backHalf" class="seekJump" data-delta="-0.5" aria-label="后退 0.5 秒" title="后退 0.5 秒（逗号）" disabled><i data-i="ChevronLeft" data-size="14"></i>0.5 秒</button>
+      </div>
+      <div class="seekRail">
+        <input type="range" id="seekPosition" aria-label="预览进度" min="0" max="1" value="0" step="any" disabled>
+        <output id="seekHint" for="seekPosition" hidden></output>
+      </div>
+      <div class="jumpGroup">
+        <button id="aheadHalf" class="seekJump" data-delta="0.5" aria-label="前进 0.5 秒" title="前进 0.5 秒（句号）" disabled>0.5 秒<i data-i="ChevronRight" data-size="14"></i></button>
+        <button id="aheadOne" class="seekJump" data-delta="1" aria-label="前进 1 秒" title="前进 1 秒（Shift + →）" disabled>1 秒<i data-i="FastForward" data-size="14"></i></button>
+      </div>
+    </div>
+    <div id="transport">
+    <div class="time"><span id="time">00:00.00</span><span class="slash">/</span><span id="duration">00:00.00</span></div>
+    <div class="controls">
+      <button id="prev" class="icon" title="上一个剪辑点（↑）"><i data-i="SkipBack"></i></button>
+      <button id="play" title="播放 / 暂停（空格）"><i data-i="Play"></i></button>
+      <button id="next" class="icon" title="下一个剪辑点（↓）"><i data-i="SkipForward"></i></button>
+    </div>
+    <div class="viewBtns">
+      <button id="noteToggle" aria-label="批注" aria-expanded="false" title="在预览画面上批注（C）"><i data-i="MessageSquarePlus" data-size="16"></i>批注<span id="noteCount" hidden></span></button>
+      <button class="icon" id="mute" title="预览静音（M），不影响导出"><i data-i="Volume2"></i></button>
+      <button id="ratio" title="画布比例"><span>16:9</span><i data-i="ChevronDown" data-size="13"></i></button>
+      <button class="icon" id="full" title="放大预览（F）"><i data-i="Maximize"></i></button>
+    </div>
+    </div>
+   </div>
+   <section hidden id="reviewPanel" aria-label="视频批注">
+    <div class="reviewHead"><i data-i="MessageSquareText"></i><b>视频批注</b><span class="spacer"></span><button class="icon" id="reviewClose" aria-label="关闭批注" title="关闭批注（Esc）"><i data-i="X"></i></button></div>
+    <div id="reviewComposer">
+      <div class="reviewLine">
+        <button id="noteAnchor" title="返回批注时间"><i data-i="Clock3" data-size="14"></i><span id="noteStamp"></span></button>
+        <button id="noteRange" aria-pressed="false">时间段</button>
+        <span class="spacer"></span>
+        <button id="markClear" title="移除画面标记" hidden><span></span><i data-i="X" data-size="13"></i></button>
+      </div>
+      <div id="noteBounds" hidden>
+        <label>起始秒<input id="noteStart" type="number" step="0.01" min="0"></label>
+        <label>结束秒<input id="noteEnd" type="number" step="0.01" min="0.01"></label>
+        <button id="noteUntil" title="用当前播放头位置作为结束时间">到此处</button>
+      </div>
+      <textarea rows="3" maxlength="2000" id="noteText" aria-label="修改意见" placeholder="写下你想怎么改…"></textarea>
+      <div id="noteError" role="status" hidden></div>
+      <div class="reviewLine composerEnd"><span id="noteTips">点击画面标记，拖动框选</span><button id="noteReset" hidden>取消</button><span class="spacer"></span><button class="primary" id="noteSubmit" title="保存批注（Ctrl + Enter）">保存批注</button></div>
+    </div>
+    <div class="reviewLine reviewFilters">
+      <button class="reviewFilter" data-state="all">全部</button>
+      <button class="reviewFilter" data-state="todo">待处理</button>
+      <button class="reviewFilter" data-state="done">已处理</button>
+      <span class="spacer"></span>
+      <button id="copyNotes" class="icon" title="复制待处理清单" aria-label="复制待处理清单"><i data-i="Copy" data-size="15"></i></button>
+    </div>
+    <div id="noteList" role="list" aria-label="批注列表"></div>
+    <div class="reviewFoot">在 Codex 里说「按批注修改」<span>批注不会导出</span></div>
+   </section>
+  </section>
+</main>
+<section id="editing">
+  <nav id="tools">
+   <button id="undo" class="icon" title="撤销（Ctrl Z）"><i data-i="Undo2"></i></button>
+   <button id="redo" class="icon" title="重做（Ctrl Shift Z）"><i data-i="Redo2"></i></button>
+   <i class="sep"></i>
+   <button id="split" title="在播放头处分割（S）"><i data-i="Scissors"></i><span>分割</span></button>
+   <button id="copy" title="复制片段（Ctrl D）"><i data-i="Copy"></i><span>复制</span></button>
+   <button id="remove" title="删除片段（Delete）"><i data-i="Trash2"></i><span>删除</span></button>
+   <i class="sep"></i>
+   <button id="titleTool" title="片段文字（T）"><i data-i="Type"></i><span>文字</span></button>
+   <button id="soundTool" title="添加或调整音频"><i data-i="Music2"></i><span>音频</span></button>
+   <div class="spacer"></div>
+   <div id="zoomControls">
+    <button class="icon" id="zoomOut" title="缩小时间轴"><i data-i="Minus"></i></button>
+    <input id="zoom" type="range" min="0" max="100" step="1" value="0" aria-label="时间轴缩放">
+    <button class="icon" id="zoomIn" title="放大时间轴"><i data-i="Plus"></i></button>
+    <button class="icon" id="fit" title="适配时间轴"><i data-i="Shrink"></i></button>
+   </div>
+  </nav>
+  <div id="timeline">
+    <div class="labels">
+      <div class="ruler"><i data-i="Timer" data-size="15"></i></div>
+      <button id="videoLabel" class="filmrow" title="调整片段"><i data-i="Film"></i></button>
+      <button id="soundLabel" class="audiorow" title="音轨"><i data-i="AudioLines"></i></button>
+      <button id="textLabel" class="textrow" title="文字"><i data-i="Type"></i></button>
+    </div>
+    <div id="scroll">
+      <div id="lane">
+        <div class="ruler" id="ticks"></div>
+        <div class="filmrow" id="film"></div>
+        <div class="audiorow" id="wave"></div>
+        <div class="textrow" id="titles"></div>
+        <div id="needle"><span></span></div>
+      </div>
+    </div>
+  </div>
+  <section id="inspector">
+    <div class="inspectorTitle">
+      <i data-i="SlidersHorizontal"></i><b>片段属性</b><span id="segmentName" class="ellipsis"></span><div class="spacer"></div>
+      <button id="shiftLeft" title="向前移动片段"><i data-i="ArrowLeft" data-size="14"></i>前移</button>
+      <button id="shiftRight" title="向后移动片段">后移<i data-i="ArrowRight" data-size="14"></i></button>
+    </div>
+    <div class="timing">
+      <label>入点（秒）<input type="number" step="0.01" min="0" id="editIn"></label>
+      <label>出点（秒）<input type="number" step="0.01" min="0.05" id="editOut"></label>
+      <label>片段时长<output id="segmentDuration"></output></label>
+    </div>
+    <div class="commit" hidden id="trimCommit"><button id="trimCancel">取消</button><button id="trimSave" class="primary">应用裁剪</button></div>
+  </section>
+  <div id="adjust">
+    <button id="showLib" title="打开素材库"><i data-i="FolderOpen"></i>素材库<span id="num"></span></button>
+    <i class="sep libsep"></i>
+    <div class="clipName"><i data-i="Film"></i><span id="clipName"></span></div>
+    <button id="properties" title="片段属性、精确裁剪及移动"><i data-i="SlidersHorizontal"></i><span>调整</span></button>
+    <button id="speed" title="变速"><i data-i="Gauge"></i><span>1.0×</span></button>
+    <button id="volume" title="原声音量"><i data-i="Volume2"></i><span>100%</span></button>
+    <button id="scale" title="切换画面适应或填充"><i data-i="Maximize2"></i><span>适应</span></button>
+    <div class="spacer"></div>
+    <button class="icon" id="keymap" title="操作指南与快捷键（?）"><i data-i="Keyboard"></i></button>
+  </div>
+</section>
+<footer><span id="status"></span><div class="spacer"></div><span id="details"></span></footer>
+</div>
+<div id="menu" hidden></div>
+<div id="backdrop" hidden></div>
+<div id="drop" hidden><div><i data-i="Upload" data-size="32"></i>松开以导入素材</div></div>
+<dialog id="dialog"></dialog>
+<div id="toast" hidden></div>
+<input type="file" id="files" accept="video/*,image/*,audio/*,.mkv,.m4a,.flv,.ts,.avi,.mov" multiple hidden>
+<audio id="sound" preload="auto"></audio>
+</body></html>

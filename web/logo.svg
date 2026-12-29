@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Ecut</title>
+  <defs>
+    <linearGradient id="coral" gradientUnits="userSpaceOnUse" x1="16" y1="4" x2="73" y2="94">
+      <stop stop-color="#ff974c"/>
+      <stop offset=".5" stop-color="#ff663e"/>
+      <stop offset="1" stop-color="#ef4032"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#coral)" fill-rule="evenodd" d="
+    M94.5 38.35
+    A2.5 2.5 0 0 1 93.33 41.15
+    L37.01 73.67
+    A27 27 0 0 0 76.41 55.61
+    L94.99 59.56
+    A46 46 0 1 1 94.5 38.35 Z
+    M34 27.5
+    Q34 22.88 38 25.19
+    L69 43.09
+    Q73 45.4 69 47.71
+    L38 65.61
+    Q34 67.92 34 63.3 Z"/>
+</svg>
