@@ -3,6 +3,66 @@
 const review=(()=>{
  let opened=false,notes=[],filter='all',chosen='',draft=null,stroke=null,previous='',submitting=false;
  const pending=()=>notes.filter(n=>!n.done);
+ let destination=null,sending=false,receipt=null;
+ const codex=(action,args={})=>request('/api/codex',{action,...args});
+ function sendState(){
+  const count=pending().length,text=$('noteText').value.trim();
+  const finished=draft?.id&&find(draft.id)?.done;
+  const unsaved=!!(draft&&(draft.id||draft.mark||draft.end!=null||text||draft.stale));
+  const ready=unsaved?text&&!finished&&!draft.stale:count>0;
+  const sent=receipt&&receipt.id===P?.id&&receipt.rev===P?.revision&&receipt.thread===destination?.thread&&!unsaved;
+  const recent=sent&&Date.now()-receipt.at<20000;
+  const hint=$('sendHint'),button=$('sendNotes');
+  $('sendLabel').textContent=sending?'正在发送…':recent?'已发送给 Codex':unsaved?'保存并发送给 Codex':'发送给 Codex';
+  button.disabled=sending||submitting||!ready||recent;
+  $('codexTarget').disabled=sending||submitting;
+  hint.classList.toggle('sent',!!sent&&!sending);
+  hint.textContent=sending?'正在提交批注':sent?receipt.label:finished?'请先恢复为待处理':draft?.stale?'请先重新定位':
+   unsaved&&!text?'请先填写批注':ready?'待发送 '+(count+Number(!!unsaved&&!draft.id))+' 条':'暂无待处理批注';
+  button.title=(destination?.thread?'发到本机会话 …'+destination.thread.slice(-6)+'，':'')+'将全部待处理批注交给 Codex 修改';
+  $('codexTarget').title='设置 Codex 会话'+(destination?.thread?' · …'+destination.thread.slice(-6):'')
+ }
+ async function targetInfo(){
+  destination=await codex('info');sendState();return destination
+ }
+ async function configure(){
+  if(sending||submitting||busy)return;
+  try{await targetInfo()}catch{toast('无法连接本机 Ecut 服务，请重启后重试');return}
+  if(dialog.open)return;
+  modal('接收批注的 Codex 会话',
+   field('本机会话 ID 或链接','<input id="codexRoom" autocomplete="off" spellcheck="false" maxlength="120" value="'+esc(destination.thread)+'" placeholder="粘贴 Codex 会话 ID">')+
+   '<p class="splash">发送时，Codex 会按当前工程的全部待处理批注修改视频。此设置适用于本机 Ecut 的所有工程。</p><div class="danger" id="targetWarning"></div>',
+   ()=>{
+    const input=$('codexRoom'),apply=$('applyDlg'),warning=$('targetWarning');
+    apply.disabled=true;
+    codex('bind',{thread:input.value}).then(info=>{
+     destination=info;receipt=null;sendState();
+     if(apply.isConnected)dialog.close();
+     toast(info.available?'已保存接收批注的会话':'会话已保存，未找到 Codex CLI')
+    }).catch(e=>{warning.textContent=e.message;apply.disabled=false});
+    return false
+   },'保存会话');
+  $('codexRoom').select()
+ }
+ async function send(){
+  if(busy||sending||submitting||$('sendNotes').disabled)return;
+  if(!destination?.thread)return configure();
+  if(!destination.available)return toast('未找到 Codex CLI，请用复制按钮发送待处理清单',5000);
+  const room=destination.thread;
+  sending=true;sendState();
+  try{
+   if(draft&&$('noteText').value.trim()&&!await save())return;
+   if(!pending().length)return;
+   const state=ver();
+   const result=await codex('send',{...state,thread:room});
+   const label=result.count+' 条已加入队列';
+   receipt={id:state.id,rev:state.expected,label,thread:room,at:Date.now()};
+   setTimeout(sendState,20100);
+   toast(result.warning?'已加入队列，请打开对应的 Codex 会话查看':result.count+' 条批注已加入 Codex 队列',4200)
+  }catch(e){
+   toast(e.message,6000);targetInfo().catch(()=>{})
+  }finally{sending=false;buttons()}
+ }
  const find=id=>notes.find(n=>n.id===id);
  const timing=n=>n.detached?'原画面已移除':timecode(n.time)+(n.end!=null?' – '+timecode(n.end):'');
  const label=n=>n.mark?(n.mark.w?'框选':'标点'):'';
@@ -56,6 +116,7 @@ const review=(()=>{
    if(playing)pause();ensure();warn();buttons();clock()
   };
   on('noteSubmit',save);on('copyNotes',copy);
+  on('sendNotes',send);on('codexTarget',configure);
   $('reviewSurface').onpointerdown=begin;
   $('reviewSurface').onpointermove=draw;
   $('reviewSurface').onpointerup=end;
@@ -94,7 +155,7 @@ const review=(()=>{
   $('reviewPanel').hidden=!opened;$('reviewSurface').hidden=!opened;
   $('noteToggle').setAttribute('aria-expanded',String(opened));
   if(!opened)stroke=null;
-  if(opened){list();composer()}
+  if(opened){list();composer();targetInfo().catch(()=>{destination=null})}
   sizeScreen();tracks();updateClock();
  }
  function ensure(){
@@ -108,10 +169,11 @@ const review=(()=>{
   const input=$('noteText'),has=!!input.value.trim();
   $('noteReset').hidden=!draft;
   $('noteTips').hidden=!!draft;
-  $('noteSubmit').disabled=!has||submitting||!!draft?.stale||(!P.clips.length&&!draft?.id);
+  $('noteSubmit').disabled=!has||sending||submitting||!!draft?.stale||(!P.clips.length&&!draft?.id);
   $('noteSubmit').textContent=draft?.id?'保存修改':'保存批注';
   $('noteRange').disabled=!P.clips.length;
-  input.disabled=!P.clips.length&&!draft?.id
+  input.disabled=submitting||(!P.clips.length&&!draft?.id);
+  sendState()
  }
  function composer(){
   buttons();
@@ -221,6 +283,7 @@ const review=(()=>{
    b.textContent=({all:'全部 '+notes.length,todo:'待处理 '+todo,done:'已处理 '+(notes.length-todo)})[key]
   });
   $('copyNotes').disabled=!todo;
+  sendState();
   const btn=(k,title,i)=>'<button class="icon" data-do="'+k+'" title="'+title+'" aria-label="'+title+'">'+icon(i,15)+'</button>';
   $('noteList').innerHTML=rows.length?rows.map(n=>{
    const active=n.id===chosen;
@@ -257,7 +320,7 @@ const review=(()=>{
   if(!ok){warn('保存失败，文字已保留。请核对时间和当前工程后再试。');return}
   const n=d.id?find(d.id):notes.find(x=>!existing.has(x.id));
   $('noteText').blur();reset();if(n)jump(n);else list();
-  status('批注已保存','CircleCheck')
+  status('批注已保存','CircleCheck');return true
  }
  async function update(n,done){
   if(draft?.id===n.id)return warn('请先保存或取消这条批注的编辑');

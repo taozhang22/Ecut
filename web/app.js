@@ -36,7 +36,7 @@ function accept(state,reset=false){
  P=state.project;A=state.assets;canUndo=state.canUndo;canRedo=state.canRedo;
  eventKey=state.event.key;
  if(isNew||reset)$('zoom').value=0;
- if(isNew||!P.clips.length){$('players').replaceChildren();activeEl=null}
+ if(isNew||!P.clips.length){preview.clear();$('players').replaceChildren();activeEl=null}
  if(isNew)closeLib();
  activeIndex=-1;
  current=clamp(state.view.time,0,duration());sel=clamp(state.view.selection-1,0,Math.max(0,P.clips.length-1));
@@ -103,12 +103,117 @@ function subtitle(c){
  const y=clamp(e.height*c.pos/100,lines.length*size*.65,e.height-lines.length*size*.65);
  lines.forEach((s,j)=>{let p=[s,e.width/2,y+size*1.3*(j-(lines.length-1)/2)];ctx.strokeText(...p);ctx.fillText(...p)})
 }
+// A paused video surface can be discarded by the browser. Keep a separate
+// frame across seeks and only hand the screen back once the player is ready.
+const preview=(()=>{
+ const still=$('still'),caption=$('caption'),message=$('previewStatus');
+ const probe=document.createElement('canvas');
+ probe.width=16;probe.height=16;
+ const pixels=probe.getContext('2d',{willReadFrequently:true});
+ const retry=new WeakSet();
+ let pending=null,timer,loading=false,queued=null;
+ function finish(){
+  clearTimeout(timer);pending=queued=null;message.hidden=true
+ }
+ function clear(){
+  finish();still.hidden=true;still.width=0;caption.hidden=false
+ }
+ function hasPicture(source){
+  if(!pixels)return true;
+  pixels.clearRect(0,0,16,16);pixels.drawImage(source,0,0,16,16);
+  return pixels.getImageData(0,0,16,16).data.some((v,i)=>i%4!==3&&v>1)
+ }
+ function paint(source,fit,baked=false){
+  const w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight;
+  if(!w||!h)return false;
+  const scale=Math.min(1,1920/Math.max(w,h)),width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
+  try{
+   // Some decoders signal "ready" but return an empty surface after a seek.
+   // Verify an all-black sample against the local frame, including real fades.
+   if(source.tagName==='VIDEO'&&!playing&&!hasPicture(source))return false;
+   if(still.width!==width)still.width=width;
+   if(still.height!==height)still.height=height;
+   still.getContext('2d',{alpha:false,willReadFrequently:true}).drawImage(source,0,0,width,height);
+   still.style.objectFit=fit;still.hidden=false;caption.hidden=baked;
+   return true
+  }catch{return false}
+ }
+ function ready(el){
+  return !el.error&&(el.tagName==='VIDEO'?el.readyState>=2&&!el.seeking&&el.videoWidth>0:el.complete&&el.naturalWidth>0)
+ }
+ function hold(){
+  if(still.hidden&&activeEl&&ready(activeEl))paint(activeEl,activeEl.style.objectFit)
+ }
+ function present(el,started=false){
+  if(el!==activeEl||!ready(el))return false;
+  if(el.tagName==='VIDEO'&&!playing){
+   if(!paint(el,el.style.objectFit))return false
+   retry.delete(el)
+  }else{
+   if(el.tagName==='VIDEO'&&(!started||el.paused||el.readyState<3))return false;
+   still.hidden=true;caption.hidden=false
+  }
+  finish();return true
+ }
+ // Only one local decode at a time. A late result must never replace a
+ // newer seek, a different revision, or a video which has resumed playing.
+ function valid(job){
+  return pending===job&&job.project===P&&job.el===activeEl&&job.index===activeIndex&&job.time===current
+ }
+ async function fallback(job){
+  if(!valid(job)||drag?.type==='trim')return;
+  if(loading){queued=job;return}
+  loading=true;
+  try{
+   const frame=await request('/api/frame',{time:job.time,...ver()});
+   if(!valid(job))return;
+   if(frame.clip!==job.index+1||!frame.data)throw Error();
+   const img=new Image();
+   img.src='data:image/jpeg;base64,'+frame.data;
+   await img.decode();
+   if(!valid(job))return;
+   // The server has already composited the titles and letterboxing.
+   if(!paint(img,'contain',true))throw Error();
+   if(!playing&&job.el.tagName==='VIDEO'&&ready(job.el)&&hasPicture(img))retry.add(job.el);
+   finish()
+  }catch{
+   if(valid(job)){message.textContent='当前画面加载失败，点播放重试';message.hidden=false}
+  }finally{
+   loading=false;
+   if(queued){const next=queued;queued=null;fallback(next)}
+  }
+ }
+ function update(){
+  finish();
+  if(!activeEl||present(activeEl))return;
+  const job=pending={project:P,index:activeIndex,el:activeEl,time:current};
+  message.textContent='正在加载画面…';message.hidden=!still.hidden;
+  timer=setTimeout(()=>{
+   if(pending!==job||present(job.el,true)||!valid(job))return;
+   message.hidden=false;fallback(job)
+  },activeEl.error?0:180)
+ }
+ function loaded(event){
+  if(pending||caption.hidden)present(event.target,event.type==='playing')
+ }
+ still.addEventListener('contextrestored',update);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!playing&&(pending||still.hidden||caption.hidden))update()});
+ function recover(el,src){
+  if(!retry.delete(el)&&!el.error)return;
+  // load() alone may reuse the same broken bytes from the media cache.
+  el.src='/media/'+src+'?retry='+Date.now();
+  el.load()
+ }
+ return {clear,hold,loaded,update,recover}
+})();
 function player(c){
  let el=$('p'+c.src);
  if(el)return el;
  el=document.createElement(A[c.src].type==='image'?'img':'video');
  el.id='p'+c.src;el.hidden=true;el.preload='auto';el.playsInline=true;el.draggable=false;
- el.onerror=()=>{if(el===activeEl){pause();toast('素材预览解码失败，请尝试 H.264 格式的 MP4 视频',5000)}};
+ for(const event of ['load','loadeddata','seeked','canplay','playing'])el.addEventListener(event,preview.loaded);
+ el.onwaiting=()=>{if(el===activeEl&&playing)preview.update()};
+ el.onerror=()=>{if(el===activeEl){pause();preview.update();toast('播放加载失败，已请求静帧预览，点播放重试',4000)}};
  el.src='/media/'+c.src;$('players').append(el);return el
 }
 function syncAudio(force=false){
@@ -125,10 +230,12 @@ function refreshPlayer(force=false){
  if(!c){if(activeEl)activeEl.hidden=true;return}
  if(idx!==activeIndex||force){
   const el=player(c);
+  if(playing||el!==activeEl)preview.hold();
   if(activeEl&&activeEl!==el){activeEl.pause?.();activeEl.hidden=true}
   activeEl=el;activeIndex=idx;el.hidden=false;
   el.style.objectFit=c.fill?'cover':'contain';
   if(el.tagName==='VIDEO'){
+   if(playing)preview.recover(el,c.src);
    el.muted=muted;el.volume=c.vol;el.playbackRate=c.rate;
    const target=clamp(c.i+(current-first(idx))*c.rate,c.i,Math.max(c.i,c.o-.001));
    if(Math.abs(el.currentTime-target)>.002||el.ended)el.currentTime=target;
@@ -137,7 +244,7 @@ function refreshPlayer(force=false){
   const next=P.clips[idx+1];
   if(next)player(next);
   for(const old of [...$('players').children])if(old!==el&&old.id!=='p'+next?.src){old.pause?.();old.remove()}
-  subtitle(c);stamp=performance.now()
+  subtitle(c);preview.update();stamp=performance.now()
  }
  syncAudio(force)
 }
@@ -167,8 +274,10 @@ function seek(t,report=true,follow=true){
  refreshPlayer(true);updateClock(follow);if(report)sendView()
 }
 function pause(report=true){
+ const wasPlaying=playing;
  playing=false;cancelAnimationFrame(raf);
  activeEl?.pause?.();music.pause();$('play').innerHTML=icon('Play');
+ if(wasPlaying)preview.update();
  review.clock();
  if(report)sendView()
 }

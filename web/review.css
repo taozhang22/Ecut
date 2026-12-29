@@ -63,8 +63,17 @@ body.reviewing #playbackBar{grid-area:2/1/3/2}
 .noteItem [data-do=delete]:hover{background:#ffebe4;color:#aa311d}
 .noNotes{display:flex;align-items:center;flex-direction:column;justify-content:center;color:#797266;text-align:center;gap:9px;min-height:76px;font-size:12px;height:100%}
 .noNotes svg{color:#a29a8a}
-.reviewFoot{border-top:1px solid var(--line);justify-content:space-between;font-size:11px;color:var(--muted);padding:10px 1px}
-.reviewFoot span{color:#6d7467}
+.reviewFoot{position:sticky;bottom:0;z-index:1;background:#f8f5ee;border-top:1px solid var(--line);justify-content:space-between;font-size:12px;color:var(--muted);padding:10px 0}
+#sendHint{line-height:1.45;overflow-wrap:anywhere}
+#sendHint.sent{color:#216651}
+.codexActions{display:flex;align-items:center;flex:none}
+.codexActions button{height:34px;font-size:12px;font-weight:600}
+#sendNotes{border-radius:8px 0 0 8px;gap:6px;padding:0 10px}
+#sendNotes:disabled{opacity:1;color:#86513d;background:#f5dfd2}
+#codexTarget{border-radius:0 8px 8px 0;padding:0 6px;background:var(--accent);border-left:1px solid #46220e33}
+#codexTarget:hover{background:#ff9274}
+#sendNotes:disabled+#codexTarget{background:#f5dfd2;color:#78402d}
+#codexRoom{width:100%;font:12px var(--mono)}
 #reviewSurface,#reviewShapes{position:absolute;inset:0}
 #reviewSurface{cursor:crosshair;touch-action:none;user-select:none;z-index:2}
 #reviewShapes{pointer-events:none;overflow:hidden}

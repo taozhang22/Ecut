@@ -36,7 +36,10 @@ main{min-height:0;display:flex;flex:1}
 #stage{min-height:0;min-width:0;flex:1;position:relative;overflow:hidden}
 #screen,#blank{position:absolute;top:calc(50% + 6px);left:50%;transform:translate(-50%,-50%);border-radius:5px;overflow:hidden}
 #screen{background:#000;box-shadow:0 2px 18px #3a2d1618}
-#players,#caption,#tap,#players video,#players img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#players,#still,#caption,#tap,#players video,#players img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#still{background:#000;pointer-events:none}
+#previewStatus{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);max-width:94%;width:max-content;background:#222c;color:white;padding:5px 10px;border-radius:6px;font-size:12px;pointer-events:none}
+#still[hidden]~#previewStatus{inset:0;transform:none;display:grid;place-items:center;max-width:100%;width:auto;box-sizing:border-box;background:#282828}
 #tap,#tap:hover,#tap:active{background:transparent;transform:none;cursor:pointer}
 #blank{width:min(82%,540px);height:min(80%,280px);gap:10px;flex-direction:column;border:1px dashed #c9c2b6;color:var(--muted)}
 #blank b{color:var(--ink);font-size:16px}

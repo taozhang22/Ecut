@@ -32,7 +32,9 @@
    <div id="stage">
     <div id="screen">
       <div id="players"></div>
+      <canvas id="still" hidden aria-hidden="true"></canvas>
       <canvas id="caption"></canvas>
+      <div id="previewStatus" hidden role="status"></div>
       <button id="tap" aria-label="预览或暂停"></button>
       <div id="reviewSurface" hidden aria-label="点击标记位置，拖动框选区域"><div id="reviewShapes"></div></div>
     </div>
@@ -97,7 +99,13 @@
       <button id="copyNotes" class="icon" title="复制待处理清单" aria-label="复制待处理清单"><i data-i="Copy" data-size="15"></i></button>
     </div>
     <div id="noteList" role="list" aria-label="批注列表"></div>
-    <div class="reviewFoot">在 Codex 里说「按批注修改」<span>批注不会导出</span></div>
+    <div class="reviewFoot">
+      <span id="sendHint" role="status" aria-live="polite">暂无待处理批注</span>
+      <div class="codexActions">
+        <button id="sendNotes" class="primary" disabled><i data-i="SendHorizontal" data-size="15"></i><span id="sendLabel">发送给 Codex</span></button>
+        <button id="codexTarget" title="设置接收批注的 Codex 会话" aria-label="设置 Codex 会话"><i data-i="ChevronDown" data-size="15"></i></button>
+      </div>
+    </div>
    </section>
   </section>
 </main>
