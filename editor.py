@@ -19,8 +19,11 @@ for folder in (DATA, MEDIA, WORK, EXPORT):
     folder.mkdir(exist_ok=True,parents=True)
 
 def findbin(name,hints):
+    if sys.platform=='darwin':
+        # GUI clients may not inherit Homebrew's shell PATH.
+        hints=[base/name for base in (ROOT/'.venv/bin',ROOT,Path('/opt/homebrew/bin'),Path('/usr/local/bin'))]
     for f in [*hints,shutil.which(name)]:
-        if f and Path(f).is_file(): return str(f)
+        if f and Path(f).is_file() and os.access(f,os.X_OK): return str(f)
     raise RuntimeError(f'找不到 {name}，请将其放在剪辑器文件夹中')
 ff = findbin("ffmpeg",[ROOT/"ffmpeg.exe",Path.home()/".codex/skills/solo-car-edit-full/scripts/bin/ffmpeg.exe"])
 probe = findbin("ffprobe",[ROOT/"ffprobe.exe",Path(os.getenv('LOCALAPPDATA',''))/"Programs/ChatCut/ffprobe.exe"])
@@ -97,12 +100,25 @@ def number(x,lo,hi):
 def ratios(r,h):
     a,b={'16:9':(16,9),'9:16':(9,16),'1:1':(1,1),'4:3':(4,3),'3:4':(3,4)}[r]
     return (round(a*h/min(a,b)/2)*2,round(b*h/min(a,b)/2)*2)
+def subtitle_font(size):
+    fonts=[os.environ.get('ECUT_FONT')]
+    if sys.platform=='darwin':
+        fonts.extend(['/System/Library/Fonts/PingFang.ttc','/System/Library/Fonts/STHeiti Medium.ttc',
+                      '/System/Library/Fonts/Hiragino Sans GB.ttc','/System/Library/Fonts/Supplemental/Songti.ttc'])
+        fonts.extend(str(p) for p in Path('/System/Library/AssetsV2').glob('com_apple_MobileAsset_Font*/**/PingFang*.ttc'))
+    else:fonts.append('msyhbd.ttc')
+    for filename in fonts:
+        if not filename:continue
+        try:return ImageFont.truetype(filename,size)
+        except OSError:continue
+    raise ValueError('找不到可用的中文字幕字体，请用 ECUT_FONT 指定字体文件路径')
+
 def drawtitle(c,W,H,path):
     size=max(10,round(min(W,H)*c['size']/100))
     img=Image.new('RGBA',(W,H))
     d=ImageDraw.Draw(img)
     while True:
-        font=ImageFont.truetype('msyhbd.ttc',size)
+        font=subtitle_font(size)
         lines=c['text'].split('\n')
         if size<=8 or (max(font.getlength(line) for line in lines)<W*.9 and len(lines)*size*1.3<H*.9):break
         size-=1
@@ -350,7 +366,9 @@ class Handler(BaseHTTPRequestHandler):
                 if proc:=job.get('_proc'):proc.terminate()
                 return self.send({})
             if p=='/api/folder':
-                os.startfile(str(EXPORT))
+                if sys.platform=='darwin':sp.Popen(['/usr/bin/open',str(EXPORT)])
+                elif os.name=='nt':os.startfile(str(EXPORT))
+                else:raise ValueError('请在文件管理器打开导出目录')
                 return self.send({})
             self.send_error(404)
         except Exception as e:self.send({'error':str(e)},400)

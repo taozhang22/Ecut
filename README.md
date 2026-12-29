@@ -1,10 +1,26 @@
 # Ecut
 
-Ecut 是一款在 Windows 本机运行的视频剪辑器。打开浏览器就能在时间轴上剪辑，也可以通过 MCP 让 Codex 调整片段、查看批注和导出 MP4。
+Ecut 是一款在电脑本地运行的视频剪辑器。打开浏览器就能在时间轴上剪辑，也可以通过 MCP 让 Codex 调整片段、查看批注和导出 MP4。
 
 ## 让 Codex 帮你安装
 
-在有本机文件和终端权限的 Windows 版 Codex 中新建一个本地对话，把下面这段话发给它。需要下载文件或添加本地 MCP 服务时，在自己的电脑上核对权限提示。
+在有本机文件和终端权限的 Codex 桌面端新建一个本地对话，按系统复制下面对应的一段话。需要下载文件或添加本地 MCP 服务时，在自己的电脑上核对权限提示。
+
+### Mac 试用版
+
+> 请在我的 Mac 上安装 https://github.com/taozhang22/Ecut 。下载并解压 main 分支完整源码，检查 install_macos.py 和依赖。用 Python 3 运行 install_macos.py --install-ffmpeg --connect-codex --open，保留已有工程和同名配置。完成后验证演示画面、时间轴和中文导出，在右侧打开 Ecut。
+
+此版本尚未在 Mac 真机验证。需要 Python 3.9 或以上版本、可创建虚拟环境的 Python 安装，以及支持 libx264 和 reset_sar 的新版 FFmpeg。已有 [Homebrew](https://brew.sh/) 时，`--install-ffmpeg` 会在缺少工具时运行 [brew install ffmpeg](https://formulae.brew.sh/formula/ffmpeg)。如果没有 Homebrew 和 FFmpeg，请先让 Codex 协助安装缺少的依赖。
+
+也可[下载 ZIP](https://github.com/taozhang22/Ecut/archive/refs/heads/main.zip)，解压后在源码目录里执行以下命令。
+
+```sh
+python3 install_macos.py --install-ffmpeg --connect-codex --open
+```
+
+程序安装到 `~/Applications/Ecut`，依赖装进该目录的虚拟环境。安装器会试读内置演示画面。以后可以打开 `Ecut.command` 启动。只用浏览器剪辑时去掉 `--connect-codex`。已存在其他同名目录时用 `--destination` 指向新位置。若缺少可用的系统中文字体，可通过环境变量 `ECUT_FONT` 指定中文字体文件。
+
+### Windows 64 位
 
 > 请在我的 Windows 电脑上安装 https://github.com/taozhang22/Ecut 。下载并解压 main 分支完整源码，检查 Install-Ecut.ps1 后，用 PowerShell 7 运行它并加上 -ConnectCodex。保留已有工程和同名配置。完成后验证 Ecut 工具能读取时间轴，在右侧打开本机编辑器。
 
@@ -20,7 +36,7 @@ pwsh -NoProfile -File .\Install-Ecut.ps1 -ConnectCodex
 - 安装器会试读演示画面。已有其他同名目录时请用 `-Destination` 指定一个新目录，已有其他 Ecut 服务配置时会保留原配置。再次运行只检查已有便携安装，不覆盖工程。
 - 拿到的是你自己的本地编辑器。项目和素材不会同步给仓库作者。关闭编辑器后，若要移除接入，可用 `codex mcp remove Ecut`。卸载前先备份安装目录内的「本地项目」和旁边的「成片」。
 
-## 从源码手动启动
+## Windows 从源码手动启动
 
 准备 Python 3.12 和支持 `libx264`、AAC 及 `scale=reset_sar` 的 FFmpeg。把 `ffmpeg.exe` 和 `ffprobe.exe` 放在 `editor.py` 旁，或将它们所在的目录加入 PATH。导出中文字幕时需要微软雅黑粗体字体 `msyhbd.ttc`。
 
@@ -41,7 +57,7 @@ python -m venv .venv
 - 按 C 在预览画面上标记位置或框选区域。批注与时间轴关联，不会出现在成片里。
 - 导出支持多种画幅和帧率，最高可输出横屏或竖屏 4K。详见[使用说明](使用说明.md)。
 
-## 可选的 Codex 接入
+## Windows 手动接入 Codex（可选）
 
 将 `mcp_server.py` 配置为本地 STDIO MCP 服务。在已安装 Codex CLI 的环境中，可从仓库根目录运行以下命令。
 

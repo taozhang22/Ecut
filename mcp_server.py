@@ -53,7 +53,7 @@ def ready():
         raise ValueError('端口被占用')
     except (ConnectionRefusedError,ConnectionResetError):pass
     flags=(subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.DETACHED_PROCESS) if os.name=='nt' else 0
-    subprocess.Popen([sys.executable,'-X','utf8','-B',str(ROOT/'editor.py')],cwd=ROOT,creationflags=flags,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True)
+    subprocess.Popen([sys.executable,'-X','utf8','-B',str(ROOT/'editor.py')],cwd=ROOT,creationflags=flags,start_new_session=os.name!='nt',stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True)
     for i in range(100):
         time.sleep(.15)
         try:
