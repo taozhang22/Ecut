@@ -1,0 +1,24 @@
+# Local projects, imports, edit history and renders
+/本地项目/
+/成片/
+/临时文件/
+*.lnk
+*.log
+*.tmp
+
+# Local runtimes and settings
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.pem
+*.key
+*.exe
+*.dll
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
