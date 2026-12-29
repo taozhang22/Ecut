@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, unquote
 import sys
 from timeline import Timeline, length, total
+from codex_notes import CodexNotes
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent
@@ -127,6 +128,7 @@ def drawtitle(c,W,H,path):
         d.text((W/2,yc+size*1.3*(n-(len(lines)-1)/2)),line,font=font,anchor='mm',fill=c['color'],stroke_width=max(1,round(size*.055)),stroke_fill='#141418')
     img.save(path)
 timeline=Timeline(DATA,lookup,demo,read,write)
+codex_notes=CodexNotes(DATA,timeline)
 def resize_filter(c,W,H):
     flags=':flags=lanczos' if min(W,H)>=2160 else ''
     if c['fill']:
@@ -343,6 +345,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(asset)
             if n>48*1024*1024:raise ValueError('工程内容过大')
             data=json.loads(self.rfile.read(n))
+            if p=='/api/codex':
+                if self.headers.get('Origin')!=URL or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':
+                    return self.send_error(403)
+                if data.get('action')=='info':return self.send(codex_notes.info())
+                if data.get('action')=='bind':return self.send(codex_notes.bind(data.get('thread')))
+                if data.get('action')=='send':return self.send(codex_notes.send(data))
+                raise ValueError('不支持的批注操作')
             if p=='/api/action':
                 return self.send(timeline.action(data))
             if p=='/api/frame':

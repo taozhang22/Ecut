@@ -9,7 +9,7 @@ import sys
 
 SOURCE = Path(__file__).resolve().parent
 FILES = (
-    'annotations.py', 'timeline.py', 'editor.py', 'mcp_server.py',
+    'annotations.py', 'timeline.py', 'editor.py', 'mcp_server.py', 'codex_notes.py',
     'README.md', '使用说明.md', 'requirements.txt', 'Lucide-LICENSE.txt',
     'demo/lake0.mp4', 'demo/lake1.mp4', 'demo/lake2.mp4', 'demo/water.m4a',
     'web/app.js', 'web/review.js', 'web/icons.js', 'web/index.html',

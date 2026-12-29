@@ -72,7 +72,7 @@ function Install-EcutPortable {
         return
     }
     $files = @(
-        'annotations.py','editor.py','mcp_server.py','timeline.py',
+        'annotations.py','codex_notes.py','editor.py','mcp_server.py','timeline.py',
         'Lucide-LICENSE.txt','README.md','requirements.txt','使用说明.md',
         'web\app.js','web\icons.js','web\index.html','web\logo.svg',
         'web\review.css','web\review.js','web\style.css',
