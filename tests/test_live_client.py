@@ -156,7 +156,7 @@ class Tests(unittest.TestCase):
 
     def test_mcp_start_frame_progress_finish(self):
         info = mcp_server.handle(dict(id=1, method='initialize'))['result']
-        self.assertEqual(info['serverInfo']['version'], '2.4.0')
+        self.assertEqual(info['serverInfo']['version'], '2.5.0')
         self.assertIn('live_client.LivePreview', info['instructions'])
         catalog = mcp_server.handle(dict(id=2, method='tools/list'))['result']['tools']
         schema = next(t['inputSchema'] for t in catalog if t['name'] == 'live_preview')

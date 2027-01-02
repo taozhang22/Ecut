@@ -61,6 +61,16 @@ def describe(p, o, get):
         return [item(('保护' if o['value'] else '解除保护')+f' · 第 {i+1} 段',bounds(start(i),start(i+1)))]
     if kind=='decision':
         return [item('通过修改' if o['value'] else '撤回通过',short(o.get('title','')))]
+    if kind=='replace_clip':
+        if type(o.get('clip')) is not int or not 1<=o['clip']<=len(cs):
+            raise ValueError('请指定要更新的片段编号')
+        i=o['clip']-1
+        summary=o.get('summary','')
+        if not isinstance(summary,str) or len(summary)>240:
+            raise ValueError('修改说明最多 240 字')
+        return [item(f'更新第 {i+1} 段 · '+asset(o['src']),
+                     bounds(start(i),start(i+1))+' · 保留当前剪辑点和片段设置'+
+                     ('\n'+summary.strip() if summary.strip() else ''))]
     if kind=='portrait':
         i=o['clip']-1
         cfg=get(o['src'])['portrait']
@@ -246,7 +256,7 @@ def execute(p, keys, step, excluded, get, change, recording=False, keep_done=Fal
             j=i+len(refs['parts'])
             if keys[i:j]!=refs['parts']:raise ValueError('合并范围已变更')
             o.update(clip=i+1,to=j)
-    if o['op'] in ('set_clip','delete','duplicate','move','detach_audio','portrait','protect'):
+    if o['op'] in ('set_clip','replace_clip','delete','duplicate','move','detach_audio','portrait','protect'):
         for k in (('clip','to') if o['op']=='move' else ('clip',)):
             if recording:
                 refs[k] = keys[int(o[k])-1]
@@ -367,7 +377,7 @@ def record(h, current, p, operations, actor, get, change, check):
             from timeline import audio_range
             kind,_,start,end=audio_range(p,o,get)
             o.update(track=kind,start=start,end=end)
-        if o['op'] in ('portrait','detach_audio','merge') and any(c.get('protected') for c in p['clips']):
+        if o['op'] in ('portrait','replace_clip','detach_audio','merge') and any(c.get('protected') for c in p['clips']):
             from timeline import guard
             guard(p,o)
         units = describe(p,o,get)

@@ -11,7 +11,7 @@ def uid():return uuid.uuid4().hex
 def length(c):return (c['o']-c['i'])/c['rate']
 def total(p):return sum(map(length,p['clips']))
 def can_join(parts):
-    fields=('src','rate','vol','fill','text','pos','size','color','audioRef')
+    fields=('src','rate','vol','fill','text','pos','size','color','audioRef','audioOrigin')
     return all(abs(a['o']-b['i'])<1e-7 and all(a.get(k)==b.get(k) for k in fields)
                for a,b in zip(parts,parts[1:]))
 def clip(a):
@@ -101,7 +101,8 @@ def check(p,get):
         if 'cuts' in s:set_cuts(s,s['cuts'],s['o']-s['i'])
     for c in p['clips']:
         ref=c.get('audioRef')
-        if ref and (ref not in used or source_id(get(media[ref]['origin']['src']))!=source_id(media[c['src']]) or c['vol']):
+        if ref and (ref not in used or c['vol'] or
+                source_id(get(media[ref]['origin']['src']))!=c.get('audioOrigin',source_id(media[c['src']]))):
             raise ValueError('原声已分离，请在下方音轨调节音量或还原原声')
     if p.get('sound'):
         s=p['sound']
@@ -113,6 +114,39 @@ def check(p,get):
     return p
 def source_id(a):
     return a.get('portrait',{}).get('original',a['id'])
+
+def _replace_clip(p,o,get):
+    """Replace only the video reference. Timings are already in source seconds."""
+    i,src=o.get('clip'),o.get('src')
+    if type(i) is not int or not 1<=i<=len(p['clips']):
+        raise ValueError('请选择有效的视频片段')
+    if not isinstance(src,str) or not src:
+        raise ValueError('请指定替换视频的素材编号')
+    guard(p,o)
+    c=p['clips'][i-1]
+    try:
+        original,a=get(c['src']),get(src)
+    except (OSError,KeyError) as exc:
+        raise ValueError('找不到替换视频所需的素材') from exc
+    if original.get('type')!='video' or a.get('type')!='video' or a.get('id')!=src:
+        raise ValueError('只能用视频素材替换视频片段')
+    if src==c['src']:raise ValueError('替换视频和当前视频相同')
+    duration=a.get('dur')
+    if (type(duration) not in (int,float) or not 0<duration<=86400
+            or any(type(a.get(k)) is not int or a[k]<=0 for k in ('w','h'))):
+        raise ValueError('替换视频的时长或尺寸无效')
+    if duration+1e-6<float(c['o']):
+        raise ValueError('替换视频短于片段原出点，请提供完整视频')
+    if c.get('audioRef'):
+        # A detached track still belongs to the original take, even if its
+        # silent graded replacement is a different imported video.
+        origin=source_id(get(get(c['audioRef'])['origin']['src']))
+        if origin!=source_id(a):c['audioOrigin']=origin
+        else:c.pop('audioOrigin',None)
+    if src not in p['assets']:p['assets'].append(src)
+    c['src']=src
+    # check() re-stamps attached annotations at their unchanged timeline points.
+
 def change(p,o,get):
     kind=o['op']
     cs=p['clips']
@@ -135,6 +169,8 @@ def change(p,o,get):
         duration=float(s['o'])-float(s['i']) if track=='separated' else get(s['src'])['dur']
         set_cuts(s,s.get('cuts',[])+[[round(start-at,9),round(end-at,9)]],duration)
         return
+    if kind=='replace_clip':
+        return _replace_clip(p,o,get)
     guard(p,o)
     if kind=='portrait':
         c=cs[int(num(o['clip'],1,len(cs)))-1]
@@ -197,6 +233,7 @@ def change(p,o,get):
             if kind=='restore_audio' and not targets:raise ValueError('原视频片段已移除')
             for c in targets:
                 c.pop('audioRef')
+                c.pop('audioOrigin',None)
                 if kind=='restore_audio':c['vol']=s['originalVol']
             p['separated'].remove(s)
             if not p['separated']:p.pop('separated')
@@ -228,6 +265,7 @@ def change(p,o,get):
         elif kind=='duplicate':
             copy=dict(cs[index])
             copy.pop('audioRef',None)
+            copy.pop('audioOrigin',None)
             cs.insert(index+1,copy)
         elif kind=='move':cs.insert(int(num(o['to'],1,len(cs)))-1,cs.pop(index))
         else:
@@ -258,7 +296,7 @@ def guard(p,o):
         end=base+length(c)
         if c.get('protected'):
             hit=kind=='ratio' and o['ratio']!=p['ratio']
-            if kind in ('delete','move','portrait','set_clip','detach_audio'):
+            if kind in ('delete','move','portrait','set_clip','replace_clip','detach_audio'):
                 hit=int(o['clip'])==i
             if kind=='merge':hit=o['clip']<=i<=o['to']
             if kind in ('set_detached','remove_detached','restore_audio'):hit=c.get('audioRef')==o.get('src')
@@ -271,6 +309,17 @@ def guard(p,o):
 class RevisionConflict(ValueError):
     """The caller must refresh the timeline before it can safely edit."""
 
+def delivery_indices(current,p,history,state):
+    """Compare by stable history keys. Insertions must not light up every later clip."""
+    prior=changes.active(history)
+    old=dict(zip(prior['keys'],current['clips']))
+    moved=set()
+    if state['batches'] and state['batches'][-1] not in prior['batches']:
+        batch=history['review']['batches'][state['batches'][-1]]
+        moved={s['refs']['clip'] for s in batch['steps'] if s['op']['op']=='move'}
+    return [i for i,(key,c) in enumerate(zip(state['keys'],p['clips']),1)
+            if old.get(key)!=c or key in moved or current['ratio']!=p['ratio']]
+
 class Timeline:
     def __init__(self,data,lookup,demo,read,write):
         self.data,self.get,self.demo,self.read,self.write=data,lookup,demo,read,write
@@ -282,6 +331,7 @@ class Timeline:
         self.view={'time':0,'playing':False,'selection':1}
         self.event={'key':'','action':'pause'}
         self.active=None
+        self.last_delivery=None
         self.sync_serial=time.time_ns()//1_000_000
         self.live=LivePreview()
         self.live_serial=self.sync_serial
@@ -301,12 +351,14 @@ class Timeline:
             p['sound']['vol']=.6
         self.commit(p,False)
         self.view=dict(time=2.4 if example else 0,playing=False,selection=1)
-    def switch(self,p):
+    def switch(self,p,delivered=None):
         tmp=self.data/'active.tmp'
         tmp.write_text(p['id'],'ascii')
         tmp.replace(self.current)
         self.active=p
         self.sync_serial=max(self.sync_serial+1,time.time_ns()//1_000_000)
+        self.last_delivery=(dict(revision=p['revision'],indices=delivered,at=time.time_ns()//1_000_000)
+                            if delivered is not None else None)
         # All commits (including undo and redo) also go through switch.
         self.live.clear()
         self._showing_live=False
@@ -344,6 +396,7 @@ class Timeline:
     def view_signal(self):
         # No media payloads or writer credentials are included in this notification.
         return dict(id=self.active['id'],revision=self.active['revision'],syncSerial=self.sync_serial,
+                    lastDelivery=deepcopy(self.last_delivery),
                     deliveryVersion=self.delivery.serial,eventKey=self.event['key'],**self.live_state())
 
     def wait_for_views(self,previous,timeout=12):
@@ -353,7 +406,7 @@ class Timeline:
     def stacks(self):
         f=self.history/(self.active['id']+'.json')
         return f,self.read(f) if f.exists() else {'undo':[],'redo':[]}
-    def commit(self,p,record=True,history=None,review=None):
+    def commit(self,p,record=True,history=None,review=None,delivered=None):
         check(p,self.get)
         if record:
             file,h=history or self.stacks()
@@ -363,7 +416,7 @@ class Timeline:
             self.write(file,h)
         p['revision']+=1
         self.write(self.data/(p['id']+'.json'),p)
-        self.switch(p)
+        self.switch(p,delivered)
     def manual_busy(self):
         now=time.monotonic()
         self.manual_activity={k:v for k,v in self.manual_activity.items() if v[2]+60>now}
@@ -389,6 +442,7 @@ class Timeline:
         p=self.active
         out={'id':p['id'],'revision':p['revision'],'view':self.view,'event':self.event,'duration':round(total(p),6),'deliveryVersion':self.delivery.serial}
         out['syncSerial']=self.sync_serial
+        out['lastDelivery']=deepcopy(self.last_delivery)
         out.update(self.live_state())
         out['manualEditing']=self.manual_busy()
         if full:
@@ -472,12 +526,19 @@ class Timeline:
                 self.commit(p)
             elif op in ('edit','select_changes'):
                 history=self.stacks()
+                delivered=None
                 if op=='edit':
                     p=deepcopy(current)
                     state=changes.record(history[1],current,p,data['operations'],data.get('actor','manual'),self.get,change,check)
+                    if data.get('actor')=='codex':
+                        delivered=delivery_indices(current,p,history[1],state)
                 else:
                     p,state=changes.select(history[1],current,data['updates'],self.get,change,check)
-                self.commit(p,history=history,review=state)
+                self.commit(p,history=history,review=state,delivered=delivered)
             else:raise ValueError('无法识别命令')
-            self.view=dict(time=max(0,min(data.get('time',self.view['time']),total(self.active))),selection=data.get('selection',1),playing=False)
+            keep=op=='edit' and data.get('actor')=='codex'
+            selected=self.view['selection'] if keep else 1
+            if keep and type(selected) is int:selected=max(1,min(selected,len(self.active['clips'])))
+            self.view=dict(time=max(0,min(data.get('time',self.view['time']),total(self.active))),
+                           selection=data.get('selection',selected),playing=False)
             return self.state()

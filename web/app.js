@@ -64,7 +64,8 @@ function refreshLive(state){
     !Number.isSafeInteger(s.liveSerial)||s.liveSerial<=liveSerial||!('live' in s)||
     (s.live&&s.live.revision!==P.revision))return;
  liveSerial=s.liveSerial;
- window.livePreview?.update(s.live)
+ window.livePreview?.update(s.live);
+ window.revisionReview?.live(s.live)
 }
 function subscribe(){
  if(events||typeof EventSource==='undefined')return;
@@ -120,28 +121,35 @@ function sendView(){
  const data={time:current,selection:sel+1,playing,...ver()};
  savingView=setTimeout(()=>rpc('view',data,{signal:AbortSignal.timeout(4500)}).catch(()=>{}),110)
 }
-function accept(state,reset=false){
+function accept(state,reset=false,retain=false){
  if(stale(state))return false;
  syncSerial=state.syncSerial??syncSerial;
  deliveryVersion=state.deliveryVersion??0;
  clearTimeout(savingView);
- pause(false);
- const isNew=!P||state.id!==P.id;
+ // A render of another shot need not restart the current media or its audio.
+ const continuous=retain&&playing&&!comparison.active&&activeIndex>=0&&
+  JSON.stringify(P.clips[activeIndex])===JSON.stringify(state.project.clips[activeIndex])&&
+  P.clips.slice(0,activeIndex).every((c,i)=>len(c)===len(state.project.clips[i]))&&
+  JSON.stringify(P.sound)===JSON.stringify(state.project.sound)&&
+  JSON.stringify(P.separated)===JSON.stringify(state.project.separated);
+ if(!continuous)pause(false);
+ const previous=P,isNew=!P||state.id!==P.id;
  if(isNew||state.revision!==P.revision){
   window.stylePlayer?.close();
   window.livePreview?.clear()
  }
  if(P&&isNew){updateActivity(true);review.leave()}
- if(isNew||reset||state.revision!==P.revision)clearPick();
+ if(isNew||reset||!retain&&state.revision!==P.revision)clearPick();
  P=state.project;A=state.assets;canUndo=state.canUndo;canRedo=state.canRedo;
+ window.revisionReview?.load(state,previous);
  styleHistory.load(isNew);
  eventKey=state.event.key;
  if(isNew||reset)$('zoom').value=0;
  if(isNew||!P.clips.length){preview.clear();$('players').replaceChildren();activeEl=null}
  if(isNew)dismissDrawer();
- activeIndex=-1;
+ if(!continuous)activeIndex=-1;
  current=clamp(state.view.time,0,duration());sel=clamp(state.view.selection-1,0,Math.max(0,P.clips.length-1));
- if(P.clips.length&&locate(current)!==sel)sel=locate(current);
+ if(!retain&&P.clips.length&&locate(current)!==sel)sel=locate(current);
  $('name').textContent=P.name;$('demoMark').hidden=!P.demo;
  $('import').title=P.demo?'导入视频或图片会自动新建项目，示例会保留':'导入视频、图片或音频（Ctrl I）';
  $('ratio').querySelector('span').textContent=P.ratio;
@@ -153,7 +161,8 @@ function accept(state,reset=false){
  $('blank').hidden=!blank;$('screen').hidden=blank;
  if(!P.sound){music.pause();music.removeAttribute('src');delete music.dataset.id}
  else if(music.dataset.id!==P.sound.src){music.src='/media/'+P.sound.src;music.dataset.id=P.sound.src}
- separated.load();comparison.load(state,isNew);review.load(isNew,!!state.codexBatch);library();sizeScreen();tracks();sizeScreen();refreshPlayer(true);setControls();updateClock();status();
+ if(!continuous)separated.load();
+ comparison.load(state,isNew);review.load(isNew,!!state.codexBatch);library();sizeScreen();tracks();sizeScreen();refreshPlayer(!continuous);setControls();updateClock(!retain);status();
  refreshLive(state);
  if(isNew)separated.refreshCount();
  return true
@@ -199,13 +208,16 @@ async function sync(){
    // A fresh edit can arrive while the user is watching or positioning the cursor.
    // Keep that local transport until an explicit external playback command arrives.
    const same=state.id===P.id,manual=performance.now()<localViewUntil;
-   const keep=same&&(manual||state.event.key===eventKey);
+   const delivery=same&&state.lastDelivery?.revision===state.revision&&state.revision>P.revision;
+   const retain=delivery&&P.clips.length===state.project.clips.length;
+   const keep=same&&(delivery||manual||state.event.key===eventKey);
    const resume=keep?playing:state.view.playing;
-   if(keep&&(playing||manual||state.revision===P.revision))state.view.time=current;
+   if(keep&&(delivery||playing||manual||state.revision===P.revision))state.view.time=current;
+   if(retain)state.view.selection=sel+1;
    menu.hidden=true;
-   if(!accept(state))return;
+   if(!accept(state,false,retain))return;
    status('时间线已同步 · 第 '+P.revision+' 版','CheckCheck');
-   if(resume&&current<duration()-.01)play();
+   if(resume&&!playing&&current<duration()-.01)play();
   }else{
    const command=poll.event.key!==eventKey;
    eventKey=poll.event.key;
@@ -554,6 +566,7 @@ function tracks(){
    x+=w
  });
  $('film').innerHTML=clips||addRow('导入画面','filmAdd');
+ window.revisionReview?.decorate();
  $('titles').innerHTML=subs||addRow('添加文字','subAdd');
  if(!clips)on('filmAdd',()=>choose());
  if(!subs)on('subAdd',textDialog);
@@ -652,7 +665,7 @@ function dropDrag(e){
  if(b.type==='clip'&&b.moved&&b.n!==b.to&&e.type!=='pointercancel')return moveClip(b.to);
  if(b.type==='clip'&&b.moved)tracks();
  if(e.type==='pointerup'){
-  if(b.type==='clip'&&!b.moved)review.timelineTarget();
+  if(b.type==='clip'&&!b.moved){review.timelineTarget();window.revisionReview?.observe(b.n)}
   if(b.type==='seek')review.previewTarget()
  }
  sendView()

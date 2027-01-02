@@ -30,7 +30,7 @@ class LiveHTTPTests(unittest.TestCase):
         media.mkdir(parents=True)
         (root / 'web').mkdir()
         shutil.copyfile(ROOT / 'editor.py', root / 'editor.py')
-        for name in ('live.css', 'live.js'):
+        for name in ('live.css', 'live.js', 'revisions.css', 'revisions.js'):
             shutil.copyfile(ROOT / 'web' / name, root / 'web' / name)
         for key in ('lake0', 'lake1', 'lake2', 'water'):
             item = dict(id=key, name=key, type='audio' if key == 'water' else 'video',
@@ -61,8 +61,8 @@ class LiveHTTPTests(unittest.TestCase):
         fields = {'Content-Type': 'application/json', 'X-Editor': 'frame'}
         fields.update(headers or {})
         try:
-            c.request('GET' if data is None else 'POST', route,
-                      None if data is None else json.dumps(data).encode(), fields)
+            body = data if data is None or isinstance(data, bytes) else json.dumps(data).encode()
+            c.request('GET' if data is None else 'POST', route, body, fields)
             r = c.getresponse()
             body = r.read()
             self.assertEqual(r.status, status, (route, body[:200]))
@@ -87,13 +87,15 @@ class LiveHTTPTests(unittest.TestCase):
         self.jpg = base64.b64encode(out.getvalue()).decode()
 
     def test_routes_and_conflicts(self):
-        self.assertEqual(self.request('/api/health')['version'], '2.4')
-        for route in ('/live.js', '/live.css'):
+        self.assertEqual(self.request('/api/health')['version'], '2.5')
+        for route in ('/live.js', '/live.css', '/revisions.js', '/revisions.css'):
             self.assertTrue(self.request(route))
-        self.request('/api/live', self.start, 403, {'Origin': self.app.URL})
-        self.request('/api/live', self.start, 403, {'X-Editor': 'other'})
-        self.request('/api/live', self.start, 413, {'Content-Length': str(3 * 1024**2 + 1)})
-        self.request('/api/live', self.start, 400, {'Content-Length': '-1'})
+        # The server rejects these headers before reading a body. Unread data
+        # can reset the Windows socket before the client receives the response.
+        self.request('/api/live', b'', 403, {'Origin': self.app.URL})
+        self.request('/api/live', b'', 403, {'X-Editor': 'other'})
+        self.request('/api/live', b'', 413, {'Content-Length': str(3 * 1024**2 + 1)})
+        self.request('/api/live', b'', 400, {'Content-Length': '-1'})
         for bad in (dict(id='f' * 32), dict(expected=0), dict(expected=True), dict(expected=1.0)):
             err = self.request('/api/live', dict(self.start, **bad), 409)
             self.assertTrue(err['refresh'])
@@ -102,6 +104,8 @@ class LiveHTTPTests(unittest.TestCase):
     def test_sse_and_manual_priority(self):
         self.request('/api/action', dict(action='manual_activity', clientId='test', active=True,
                      serial=1, **self.ver), headers={'Origin': self.app.URL})
+        self.addCleanup(self.request, '/api/action', dict(action='manual_activity', clientId='test',
+                        active=False, serial=2, **self.ver), headers={'Origin': self.app.URL})
         snapshot = self.request('/api/action', dict(action='state'))
         self.assertTrue(snapshot['manualEditing'])
         def files():

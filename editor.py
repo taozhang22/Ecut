@@ -157,7 +157,9 @@ def favorites(data):
                 if not isinstance(ids,list) or not ids or len(ids)>len(p['clips']) or any(type(n)!=int or not 1<=n<=len(p['clips']) for n in ids):
                     raise ValueError('请先选择片段')
                 clips=[dict(p['clips'][i-1]) for i in sorted(set(ids))]
-                for c in clips:c.pop('audioRef',None)
+                for c in clips:
+                    c.pop('audioRef',None)
+                    c.pop('audioOrigin',None)
                 item=dict(src=clips[0]['src'],kind='clips',duration=sum(map(length,clips)),clips=clips,
                           name=str(data.get('name','')).strip()[:80] or p['name'],count=len(clips))
             if any(all(s.get(k)==v for k,v in item.items()) for s in items):raise ValueError('已在收藏中')
@@ -579,10 +581,11 @@ class Handler(BaseHTTPRequestHandler):
                 name,kind=static[p]
                 return self.stream(ROOT/'web'/name,kind,False)
             if p in ('/screening.js','/screening.css','/dictate.js','/audio_ranges.js','/audio_ranges.css',
-                     '/styles.js','/styles.css','/style_history.js','/style_history.css','/live.js','/live.css'):
+                     '/styles.js','/styles.css','/style_history.js','/style_history.css','/live.js','/live.css',
+                     '/revisions.js','/revisions.css'):
                 return self.stream(ROOT/'web'/p[1:],('text/css' if p.endswith('.css') else 'text/javascript')+'; charset=utf-8',False)
             if p=='/api/health':
-                return self.send({'version':'2.4','activities':sum(j.get('status')=='rendering' for j in list(jobs.values()))+int(style_library.busy()),
+                return self.send({'version':'2.5','activities':sum(j.get('status')=='rendering' for j in list(jobs.values()))+int(style_library.busy()),
                                   'manualEditing':timeline.action({'action':'poll'})['manualEditing']})
             if p=='/review.js':return self.stream(ROOT/'web'/'review.js','text/javascript; charset=utf-8',False)
             if p=='/review.css':return self.stream(ROOT/'web'/'review.css','text/css; charset=utf-8',False)
