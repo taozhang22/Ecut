@@ -1,0 +1,52 @@
+/* Completed opinions and selectable Codex edits use the existing note list. */
+#reviewPanel.showDone .reviewFoot{display:none}
+#reviewPanel.showDone #noteList{padding-bottom:12px}
+#reviewPanel.showDone #reviewComposer:not([hidden])~.reviewFoot{display:flex}
+#reviewComposer #noteModes{flex-wrap:wrap}
+#reviewComposer #noteModes button{padding:0 6px}
+#reviewComposer #noteModes [aria-pressed=true]{background:var(--wash);color:var(--note-ink)}
+#reviewComposer #wMic{color:#776e62;gap:2px;padding:0 3px}
+#reviewComposer #wMic[aria-pressed=true]{color:#9f351b;background:#ffe9dc}
+#reviewComposer #noteSubmit{padding-inline:9px}
+#reviewComposer .composerEnd{gap:3px}
+#reviewComposer #wMic span{font-size:11px}
+#reviewComposer #noteTips{min-width:0;line-height:1.45}
+#reviewPanel.showDone .reviewFilters{border-top:1px solid var(--line)}
+#reviewPanel.showDone .noteItem{padding:9px 10px 10px}
+#reviewPanel .historyLink{font-size:12px;height:26px;padding:0 2px;gap:3px;color:#a2371b;margin:4px 0 0 28px}
+#reviewPanel .extraChanges{display:flex;width:100%;height:38px;margin:0;background:#f0ebe1;color:#665542}
+.historyLink:hover,.compareChange:hover{color:#922e14;text-decoration:underline}
+.codexItem details{display:block;width:100%;margin-top:2px}
+.codexItem summary{list-style:none;display:block;padding:1px 2px 0 3px;cursor:pointer;border-radius:5px}
+.codexItem summary::-webkit-details-marker{display:none}
+.codexItem summary:focus-visible{outline:2px solid #ec865e;outline-offset:2px}
+.codexItem .opinion{display:block;overflow-wrap:anywhere;white-space:pre-wrap;font:550 14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#2d2b25}
+.codexItem .changeHint{display:flex;align-items:center;gap:8px;margin-top:6px;color:#777064;font-size:11px}
+.codexItem .changeHint span:first-child{color:#267362;font-weight:600;font-size:12px}
+.codexItem .changeHint svg{margin-left:auto;color:#615a50;transition:transform .16s}
+.codexItem details[open] .changeHint svg{transform:rotate(180deg)}
+.codexItem summary:hover .changeHint span:first-child{color:#a4361d}
+.changeTip,.changeNotice{color:#746b5e;font-size:11px;line-height:1.55;margin:6px 3px 1px}
+.changeTip{padding-top:7px;border-top:1px solid #eee9e0}
+.changeNotice{color:#805b38}
+.changeMeta,.historyHead{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;color:#706759}
+.changeMeta{justify-content:space-between;min-height:28px;padding:2px 3px 0}
+.changeMeta button{height:24px;gap:2px;padding:0 2px;color:#a3371b;font-size:11px}
+.historyHead{padding:0 3px 3px;color:#756b5d}
+.historyHead svg{margin-right:4px}
+.changeRound+.changeRound{border-top:1px solid #efe8dc;margin-top:8px;padding-top:3px}
+.changeUnit{border-radius:8px;margin-top:5px;padding:9px 9px 8px;background:#f6f5ef}
+.changeUnit label,.changeGroup{display:flex;gap:7px;align-items:flex-start;font-size:12px;line-height:1.55;cursor:pointer;color:#2e302b}
+.changeGroup{padding:4px 9px 2px;color:#4d564f}
+.codexItem input[type=checkbox]{appearance:auto;accent-color:#247660;cursor:pointer;flex:none;width:15px;height:15px;margin:2px 0 0;padding:0}
+.changeUnit label strong{font-weight:650;overflow-wrap:anywhere;min-width:0}
+.changeUnit .changeDetail{font-size:12px;white-space:pre-line;overflow-wrap:anywhere;line-height:1.65;user-select:text;margin:4px 0 0 22px;color:#5b584e;font-variant-numeric:tabular-nums}
+.changeUnit.reverted{background:#faf8f3}
+.changeUnit.reverted label,.changeUnit.reverted .changeDetail{color:#80786b}
+.changeUnit.reverted small{margin-left:auto}
+.historyNotice{font-size:12px;padding:8px 2px;text-align:center;color:#796e62}
+@media(max-width:376px){
+ #reviewComposer #wMic[aria-pressed=false] span{display:none}
+ #reviewComposer .reviewLine #noteSubmit{padding-inline:6px}
+ #reviewPanel .reviewHead{gap:4px}
+}

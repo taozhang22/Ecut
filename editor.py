@@ -4,18 +4,18 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 import sys
-from timeline import Timeline, length, total
+from timeline import Timeline, length, total, can_join, RevisionConflict
 from codex_notes import CodexNotes
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent
-PORT = 41783
+PORT = int(os.getenv('ECUT_LOCAL_PORT','41783'))
 HOST = '127.0.0.1'
 URL = f'http://{HOST}:{PORT}'
 DATA = ROOT/'本地项目'
 MEDIA = DATA/'素材'
 EXPORT = ROOT.parent/'成片'
-WORK = ROOT.parent.parent/'work'/'frame-editor' if ROOT.parent.name=='outputs' else DATA/'临时文件'
+WORK = DATA/'临时文件'
 for folder in (DATA, MEDIA, WORK, EXPORT):
     folder.mkdir(exist_ok=True,parents=True)
 
@@ -26,8 +26,8 @@ def findbin(name,hints):
     for f in [*hints,shutil.which(name)]:
         if f and Path(f).is_file() and os.access(f,os.X_OK): return str(f)
     raise RuntimeError(f'找不到 {name}，请将其放在剪辑器文件夹中')
-ff = findbin("ffmpeg",[ROOT/"ffmpeg.exe",Path.home()/".codex/skills/solo-car-edit-full/scripts/bin/ffmpeg.exe"])
-probe = findbin("ffprobe",[ROOT/"ffprobe.exe",Path(os.getenv('LOCALAPPDATA',''))/"Programs/ChatCut/ffprobe.exe"])
+ff = findbin("ffmpeg",[ROOT/"ffmpeg.exe"])
+probe = findbin("ffprobe",[ROOT/"ffprobe.exe"])
 flags=sp.CREATE_NO_WINDOW if os.name=='nt' else 0
 jobs={}
 render_lock=threading.Lock()
@@ -51,7 +51,10 @@ def waveform(path,dur):
     # A compact envelope for the entire sound track
     from array import array
     try:
-        b=convert([*secure,'-i',path,'-vn','-map','0:a:0','-ac','1','-ar','600','-f','s16le','pipe:1'],120)
+        # Rectify before downsampling so frequencies above 300 Hz remain visible.
+        b=convert([*secure,'-i',path,'-vn','-map','0:a:0','-af',
+                   'aresample=24000,aformat=channel_layouts=mono,aeval=abs(val(0))',
+                   '-ac','1','-ar','600','-f','s16le','pipe:1'],120)
         a=array('h',b)
         n=min(2200,max(160,round(dur*55)))
         part=max(1,len(a)/n)
@@ -67,7 +70,7 @@ def meta(uid,path,name,example=False):
     typ='image' if video and ext in ('jpeg','jpg','png','webp','bmp') else 'video' if video else 'audio' if audio else ''
     if not typ: raise ValueError('素材没有可用的画面或音轨')
     dur=4.0 if typ=='image' else float((video or audio).get('duration') or info['format'].get('duration') or 0)
-    if not 0.1<=dur<=86400:raise ValueError('无法确定素材时长，或素材过短')
+    if not (.02 if typ=='audio' else .1)<=dur<=(172800 if typ=='audio' else 86400):raise ValueError('无法确定素材时长，或素材过短')
     w,h=(video or {}).get('width',0),(video or {}).get('height',0)
     if video and any(abs(i.get('rotation',0))==90 for i in video.get('side_data_list',[])):w,h=h,w
     if w*h>100000000:raise ValueError('画面尺寸过大')
@@ -129,6 +132,136 @@ def drawtitle(c,W,H,path):
     img.save(path)
 timeline=Timeline(DATA,lookup,demo,read,write)
 codex_notes=CodexNotes(DATA,timeline)
+def favorites(data):
+    # The library points to Ecut's persistent local copies, independent of any project.
+    file=DATA/'收藏.json'
+    with timeline.lock:
+        items=read(file) if file.exists() else []
+        action=data['action']
+        def listing():
+            return [{k:v for k,v in item.items() if k!='clips'} for item in items]
+        if action=='list':return listing()
+        p=timeline.active
+        if (data.get('id'),data.get('expected'))!=(p['id'],p['revision']):
+            raise ValueError('工程已更新，请重新打开收藏')
+        if action=='save':
+            if data.get('src'):
+                src=data['src']
+                if src not in p['assets']:raise ValueError('请先选择项目内的素材')
+                a=lookup(src)
+                item=dict(src=src,kind=a['type'],duration=a['dur'],name=a['name'])
+            else:
+                ids=data.get('clips')
+                if not isinstance(ids,list) or not ids or len(ids)>len(p['clips']) or any(type(n)!=int or not 1<=n<=len(p['clips']) for n in ids):
+                    raise ValueError('请先选择片段')
+                clips=[dict(p['clips'][i-1]) for i in sorted(set(ids))]
+                for c in clips:c.pop('audioRef',None)
+                item=dict(src=clips[0]['src'],kind='clips',duration=sum(map(length,clips)),clips=clips,
+                          name=str(data.get('name','')).strip()[:80] or p['name'],count=len(clips))
+            if any(all(s.get(k)==v for k,v in item.items()) for s in items):raise ValueError('已在收藏中')
+            items.insert(0,dict(item,key=ident(),project=p['name']))
+            write(file,items)
+            return listing()
+        item=next((v for v in items if v['key']==data.get('key')),None)
+        if not item:raise ValueError('收藏已变更，请重新打开')
+        if action=='remove':
+            items.remove(item)
+            write(file,items)
+            return listing()
+        if action=='use':
+            n=len(p['clips'])
+            if item['kind']=='clips':
+                op=dict(op='insert_favorite',clips=item['clips'],name=item['name'])
+            elif item['kind']=='audio':
+                op=dict(op='add_media',src=item['src'])
+            else:op=dict(op='append',src=item['src'])
+            return timeline.action(dict(action='edit',actor='manual',operations=[op],id=p['id'],expected=p['revision'],
+                       selection=n+1,time=timeline.view['time'] if op['op']=='add_media' else total(p)))
+        raise ValueError('未知收藏操作')
+
+def audio_filter(s,delay=0):
+    """Mask exact 48 kHz sample ranges before placement, never ripple later samples."""
+    gain=number(s['vol'],0,1)
+    filt=f'asetpts=PTS-STARTPTS,aresample=48000,volume={gain}'
+    if not gain or not s.get('cuts'):return filt
+    at=s['at'] if delay else 0
+    ranges=[(round((at+a)*48000)-delay,round((at+b)*48000)-delay) for a,b in s['cuts']]
+    # A balanced expression avoids testing every cut at every sample of a long track.
+    def mask(lo,hi):
+        if lo==hi:return '1'
+        i=(lo+hi)//2
+        a,b=ranges[i]
+        return f'if(lt(n,{a}),{mask(lo,i)},if(lt(n,{b}),0,{mask(i+1,hi)}))'
+    return filt+f",aeval='val(ch)*{mask(0,len(ranges))}':c=same"
+
+def audio_graph_args(tmp,graph,simple=False):
+    option='filter:a' if simple else 'filter_complex'
+    if len(graph)<6000:return ['-'+option,graph]
+    # Read long graphs from a temporary file instead of the Windows command line.
+    path=Path(tmp)/'audio-graph.txt'
+    path.write_text(graph,'ascii')
+    return ['-/'+option,path]
+
+def audio_action(data):
+    # Work from an immutable revision. Check it again before committing the new file.
+    with timeline.lock:
+        project=timeline.active
+        if (data.get('id'),data.get('expected'))!=(project['id'],project['revision']):
+            raise ValueError('工程已更新，请重新选择片段')
+        if data['action']=='detach_audio':
+            indices=data.get('clips',[data.get('clip')])
+            if not isinstance(indices,list) or not indices or any(type(n)!=int or not 1<=n<=len(project['clips']) for n in indices) or len(set(indices))!=len(indices):
+                raise ValueError('请选择有效的视频片段')
+            for n in indices:
+                c=project['clips'][n-1]
+                if c.get('protected'):raise ValueError(f'第 {n} 段已保护，请先解除保护')
+                a=lookup(c['src'])
+                if a['type']!='video' or not a['audio']:raise ValueError('所选片段没有原声')
+                if c.get('audioRef'):raise ValueError('原声已分离，请直接编辑下方音轨')
+        else:
+            s=next((s for s in project.get('separated',[]) if s['src']==data.get('src')),None)
+            if not s:raise ValueError('找不到这条分离音频')
+            a=lookup(s['src'])
+    if data['action']=='export_audio':
+        name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',Path(a['name']).stem)[:68].strip(' .') or '分离音频'
+        out=EXPORT/(name+'_'+datetime.datetime.now().strftime('%Y%m%d_%H%M%S')+'_'+ident()[:6]+'.wav')
+        with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+            wave=Path(tmp)/'audio.wav'
+            convert([*secure,'-ss',s['i'],'-t',s['o']-s['i'],'-i',mediafile(a),'-vn','-map','0:a:0',
+                     *audio_graph_args(tmp,audio_filter(s),True),'-ar',48000,'-ac',2,'-c:a','pcm_s16le','-rf64','auto',wave])
+            shutil.move(str(wave),str(out))
+        return {'file':str(out)}
+    def extract(n,uid):
+        c=project['clips'][n-1]
+        a=lookup(c['src'])
+        dest=MEDIA/(uid+'.flac')
+        d=length(c)
+        if shutil.disk_usage(MEDIA).free<d*192000+100*1024**2:raise ValueError('磁盘空间不足，无法分离音频')
+        filt='asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo'
+        if c['rate']!=1:filt+=f",atempo={c['rate']}"
+        filt+=f",apad,atrim=duration={d}"
+        convert([*secure,'-ss',c['i'],'-t',c['o']-c['i'],'-i',mediafile(a),'-vn','-map','0:a:0',
+                 '-af',filt,'-c:a','flac','-sample_fmt','s16','-compression_level','3',dest])
+        audio=meta(uid,dest,f"原声 · 第 {n} 段 · {Path(a['name']).stem[:64]}.flac")
+        if abs(audio['dur']-d)>.001:raise ValueError('提取的音频长度异常，请检查片段原声')
+        audio['origin']={k:c[k] for k in ('src','i','o','rate')}
+        write(MEDIA/(uid+'.json'),audio)
+    ops=[dict(op='detach_audio',clip=n,src=ident()) for n in indices]
+    try:
+        for o in ops:extract(o['clip'],o['src'])
+        n=indices[0]
+        return timeline.action(dict(action='edit',id=data['id'],expected=data['expected'],
+            actor=data['actor'],operations=ops,
+            time=data.get('time',sum(map(length,project['clips'][:n-1]))),selection=n))
+    except Exception:
+        # Only clean up this request's unused files. Undo and redo retain committed assets.
+        with timeline.lock:
+            for o in ops:
+                uid=o['src']
+                if uid not in timeline.active['assets']:
+                    for ext in ('.flac','.json'):(MEDIA/(uid+ext)).unlink(missing_ok=True)
+        raise
+
 def resize_filter(c,W,H):
     flags=':flags=lanczos' if min(W,H)>=2160 else ''
     if c['fill']:
@@ -172,12 +305,42 @@ def execute(job,args,base,span,seconds,folder):
                 with contextlib.suppress(ValueError):
                     job['progress']=round(base+span*min(1,max(0,int(line.split(b'=')[1])/1000000/seconds)),1)
         code=proc.wait()
+        proc.stdout.close()
         job.pop('_proc',None)
     if job.get('cancel'): raise ValueError('已取消导出')
     if code:
         shutil.copyfile(folder/'encoder.log',WORK/'last-error.log')
         raise ValueError('编码失败，请检查素材能否播放或尝试降低分辨率')
-def render(job,data):
+def mix_sources(job,p,tmp,seconds):
+    sources=[s for s in [p.get('sound'),*p.get('separated',[])] if s and s['vol'] and s['at']<seconds]
+    args=['-f','concat','-safe','1','-i','clips.txt']
+    if not sources:return args+['-map','0:v','-map','0:a']
+    # Limit the number of simultaneous decoders and the Windows command line length.
+    # Intermediate mixes stay in floating point. Apply the limiter just once.
+    for start in range(0,len(sources),32):
+        chain=[]
+        inputs=['[0:a]']
+        for i,s in enumerate(sources[start:start+32],1):
+            args.extend(secure)
+            if 'i' in s:args+=['-ss',s['i'],'-t',s['o']-s['i']]
+            source=lookup(s['src'])
+            if s.get('cuts') and 'i' not in s:args+=['-t',source['dur']]
+            args+=['-i',mediafile(source)]
+            delay=round(number(s['at'],0,seconds)*48000)
+            chain.append(f'[{i}:a:0]{audio_filter(s,delay)},adelay={delay}S:all=1[s{i}]')
+            inputs.append(f'[s{i}]')
+        mix=''.join(inputs)+f'amix=inputs={len(inputs)}:duration=first:normalize=0'
+        final=start+32>=len(sources)
+        if final:mix+=',alimiter=limit=0.97:level=false:latency=1'
+        chain.append(mix+'[mix]')
+        args+=[*audio_graph_args(tmp,';'.join(chain)),'-map','0:v','-map','[mix]']
+        if final:return args
+        name=f'mix-{start}.mov'
+        execute(job,args+['-c:v','copy','-c:a','pcm_f32le',name],91,0,seconds,tmp)
+        if start:(tmp/f'mix-{start-32}.mov').unlink()
+        args=['-i',name]
+
+def render(job,data,destination=None):
     try:
         p=data['project']
         h=int(data['height'])
@@ -198,7 +361,7 @@ def render(job,data):
             clips.append((a,c,start,stop,speed,d))
         name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',str(p.get('name','')).strip())[:52].strip(' .') or '我的剪辑'
         suffix=f'_{W}x{H}' if h==2160 else ''
-        output=EXPORT/(name+suffix+'_'+datetime.datetime.now().strftime('%Y%m%d_%H%M%S')+'_'+ident()[:4]+'.mp4')
+        output=destination or EXPORT/(name+suffix+'_'+datetime.datetime.now().strftime('%Y%m%d_%H%M%S')+'_'+ident()[:4]+'.mp4')
         with tempfile.TemporaryDirectory(dir=WORK) as tmp:
             tmp=Path(tmp)
             done=0
@@ -222,25 +385,65 @@ def render(job,data):
                 done+=d
             job['message']='合并画面与音频'
             (tmp/'clips.txt').write_text(''.join(f"file '{j}.mov'\n" for j in range(len(clips))),'ascii')
-            args=['-f','concat','-safe','1','-i','clips.txt']
-            s=p.get('sound')
-            if s and s['vol'] and s['at']<total:
-                snd=lookup(s['src'])
-                offset=round(number(s['at'],0,total)*1000)
-                volume=number(s['vol'],0,1)
-                args+=[*secure,'-i',mediafile(snd),'-filter_complex',f'[1:a:0]aresample=48000,volume={volume},adelay={offset}:all=1[s];[0:a][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.97:level=false:latency=1[mix]','-map','0:v','-map','[mix]']
-            else:args+=['-map','0:v','-map','0:a']
+            args=mix_sources(job,p,tmp,total)
             args+=['-c:v','copy','-c:a','aac','-b:a','192k','-t',total,'-movflags','+faststart','final.mp4']
             execute(job,args,91,8.9,total,tmp)
             if h==2160:
                 stream=json.loads(run([probe,'-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',tmp/'final.mp4']))['streams'][0]
                 if (stream['width'],stream['height'])!=(W,H):
                     raise ValueError('成片分辨率与所选尺寸不一致，请重新导出')
+            if job.get('cancel'):raise ValueError('已取消')
             shutil.move(str(tmp/'final.mp4'),str(output))
+            if destination:return
             job.update(progress=100,status='done',file=str(output),message='导出完成')
     except Exception as e:
         job.update(status='error',message=str(e))
     finally:render_lock.release()
+
+def merge_action(data):
+    with timeline.lock:
+        p=timeline.active
+        if (data.get('id'),data.get('expected'))!=(p['id'],p['revision']):
+            raise ValueError('工程已更新，请重新选择合并范围')
+        first,last=data.get('clip'),data.get('to')
+        if type(first)!=int or type(last)!=int or not 1<=first<last<=len(p['clips']):
+            raise ValueError('请至少选择两个连续片段')
+        parts=p['clips'][first-1:last]
+        if any(c.get('protected') for c in parts):raise ValueError('所选片段中有受保护的画面，无法合并。')
+        op=dict(op='merge',clip=first,to=last)
+        cmd=dict(action='edit',actor=data['actor'],id=p['id'],expected=p['revision'],
+                 operations=[op],selection=first,time=data.get('time',sum(map(length,p['clips'][:first-1]))))
+        if can_join(parts):return timeline.action(cmd)
+        if not data.get('render'):raise ValueError('这些片段需要生成新的合并素材')
+        if not render_lock.acquire(False):raise ValueError('请先等待当前导出或合并结束')
+        key=ident()
+        job=jobs[key]=dict(message='正在准备合并',progress=0,status='rendering')
+    def worker():
+        uid=ident()
+        path=MEDIA/(uid+'.mp4')
+        label=f'合并 · 第 {first}–{last} 段'
+        project=dict(name=label,clips=parts,ratio=p['ratio'])
+        try:
+            render(job,dict(project=project,height=data.get('height',1080),fps=data.get('fps',30)),path)
+            if job['status']=='error':return
+            job['message']='正在生成合并素材'
+            a=meta(uid,path,label+'.mp4')
+            a.update(merged=dict(clips=parts,ratio=p['ratio']),dur=total(project),
+                     audio=any(lookup(c['src'])['audio'] and c['vol']>0 for c in parts),
+                     fps=int(data.get('fps',30)))
+            write(MEDIA/(uid+'.json'),a)
+            if job.get('cancel'):raise ValueError('已取消合并')
+            op['src']=uid
+            timeline.action(cmd)
+            job.update(status='done',progress=100,message='已合并片段')
+        except Exception as e:
+            job.update(status='error',message=str(e))
+        finally:
+            if job['status']!='done':
+                for f in (path,MEDIA/(uid+'.json'),MEDIA/(uid+'.jpg.thumb.jpg')):
+                    f.unlink(missing_ok=True)
+    threading.Thread(target=worker,daemon=True).start()
+    return {'job':key}
 
 def projects():
     result=[]
@@ -291,16 +494,47 @@ class Handler(BaseHTTPRequestHandler):
                 if not buf:break
                 self.wfile.write(buf)
                 count-=len(buf)
+    def push_updates(self):
+        # One-way server events notify the browser after the commit lock is released.
+        self.send_response(200)
+        self.send_header('Content-Type','text/event-stream; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.end_headers()
+        self.close_connection=True
+        previous=None
+        try:
+            self.wfile.write(b'retry: 900\n\n')
+            while True:
+                state=timeline.wait_for_views(previous)
+                if state is None:
+                    self.wfile.write(b': keepalive\n\n')
+                else:
+                    self.wfile.write(b'data: '+json.dumps(state).encode('utf8')+b'\n\n')
+                    previous=state
+                self.wfile.flush()
+        except OSError:
+            return
     def do_GET(self):
         try:
             if not self.validhost():return self.send_error(403)
             p=urlsplit(self.path).path
+            if p=='/api/events':return self.push_updates()
             static={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/icons.js':('icons.js','text/javascript; charset=utf-8'),'/logo.svg':('logo.svg','image/svg+xml')}
             if p in static:
                 name,kind=static[p]
                 return self.stream(ROOT/'web'/name,kind,False)
+            if p in ('/screening.js','/screening.css','/dictate.js','/audio_ranges.js','/audio_ranges.css'):
+                return self.stream(ROOT/'web'/p[1:],('text/css' if p.endswith('.css') else 'text/javascript')+'; charset=utf-8',False)
+            if p=='/api/health':
+                return self.send({'version':'2.2','activities':sum(j.get('status')=='rendering' for j in list(jobs.values())),
+                                  'manualEditing':timeline.action({'action':'poll'})['manualEditing']})
             if p=='/review.js':return self.stream(ROOT/'web'/'review.js','text/javascript; charset=utf-8',False)
             if p=='/review.css':return self.stream(ROOT/'web'/'review.css','text/css; charset=utf-8',False)
+            if p=='/changes.js':return self.stream(ROOT/'web'/'changes.js','text/javascript; charset=utf-8',False)
+            if p=='/changes.css':return self.stream(ROOT/'web'/'changes.css','text/css; charset=utf-8',False)
+            if p=='/separate.js':return self.stream(ROOT/'web'/'separate.js','text/javascript; charset=utf-8',False)
+            if p=='/separate.css':return self.stream(ROOT/'web'/'separate.css','text/css; charset=utf-8',False)
             if p=='/api/projects':return self.send({'items':projects(),'demo':demo,'folder':str(EXPORT)})
             uid=p.split('/')[-1]
             if p.startswith('/api/project/') and valid(uid):
@@ -343,6 +577,11 @@ class Handler(BaseHTTPRequestHandler):
                     for item in MEDIA.glob(uid+'.*'):item.unlink(missing_ok=True)
                     raise ValueError('文件无法解码或格式不支持，请换用常见的视频、图片或音频文件') from e
                 return self.send(asset)
+            if p=='/api/dictate':
+                if self.headers.get('Origin')!=URL or self.headers.get('Content-Type')!='application/octet-stream' or not 6400<=n<=1952000:
+                    raise ValueError('请录一段不超过 60 秒的语音。')
+                from dictation import recognize
+                return self.send(recognize(self.rfile.read(n)))
             if n>48*1024*1024:raise ValueError('工程内容过大')
             data=json.loads(self.rfile.read(n))
             if p=='/api/codex':
@@ -352,11 +591,23 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get('action')=='bind':return self.send(codex_notes.bind(data.get('thread')))
                 if data.get('action')=='send':return self.send(codex_notes.send(data))
                 raise ValueError('不支持的批注操作')
+            if p=='/api/favorites':return self.send(favorites(data))
             if p=='/api/action':
+                # The desktop MCP client posts locally with no browser Origin.
+                if data.get('action') in ('undo','redo','manual_activity','open','new','save','select_changes','seek','pause','play'):
+                    data['actor']='manual' if self.headers.get('Origin') else 'codex'
+                if data.get('action') in ('edit','detach_audio','export_audio','merge_clips'):
+                    data['actor']='manual' if self.headers.get('Origin') else 'codex'
+                    if data['action']=='merge_clips':return self.send(merge_action(data))
+                    if data['action']!='edit':return self.send(audio_action(data))
                 return self.send(timeline.action(data))
             if p=='/api/frame':
                 with timeline.lock:
                     project=timeline.active
+                    if data.get('comparison'):
+                        result=timeline.action(dict(action='comparison',id=data['id'],expected=data['expected'],batch=data['comparison']))
+                        if not result.get('previous') or result['batch']!=data['comparison']:raise ValueError('上一版已更新')
+                        project=result['previous']['project']
                     t=data.get('time',timeline.view['time'])
                 return self.send(snapshot(project,t))
             if p=='/api/export':
@@ -380,6 +631,9 @@ class Handler(BaseHTTPRequestHandler):
                 else:raise ValueError('请在文件管理器打开导出目录')
                 return self.send({})
             self.send_error(404)
+        except RevisionConflict as e:
+            status=timeline.action({'action':'poll'})
+            self.send({'error':str(e),'id':status['id'],'revision':status['revision'],'refresh':True},409)
         except Exception as e:self.send({'error':str(e)},400)
 
 if __name__=='__main__':

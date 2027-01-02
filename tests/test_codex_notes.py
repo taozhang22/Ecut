@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import codex_notes as mod
+from screening import Delivery
 
 
 class NoteDispatchTests(unittest.TestCase):
@@ -17,10 +18,13 @@ class NoteDispatchTests(unittest.TestCase):
         self.data = Path(directory.name)
         self.project = dict(id='a'*32, revision=7, ratio='16:9',
                             clips=[dict(src='b'*32, i=0, o=4, rate=1, fill=False)],
-                            notes=[dict(time=1, end=2, done=False, text='保留标题 " & |',
+                            notes=[dict(id='1'*32, time=1, end=2, done=False, text='保留标题 " & |',
                                         mark=dict(x=0,y=0,w=.1,h=.2), fill=False, ratio='16:9'),
-                                   dict(time=0, done=True, text='skip me')])
-        self.timeline = SimpleNamespace(active=self.project,lock=threading.Lock())
+                                   dict(id='2'*32, time=0, done=True, text='skip me')])
+        self.timeline = SimpleNamespace(active=self.project,lock=threading.RLock(),
+                                        data=self.data,read=lambda p:json.loads(p.read_text('utf-8')),
+                                        write=lambda p,v:p.write_text(json.dumps(v),'utf-8'))
+        self.timeline.delivery = Delivery(self.timeline)
         cli = patch.object(mod,'find_cli',return_value='stub')
         cli.start()
         self.addCleanup(cli.stop)
@@ -50,6 +54,7 @@ class NoteDispatchTests(unittest.TestCase):
         self.assertFalse(self.run_cli.call_args.kwargs.get('shell'))
         self.assertEqual(json.loads(args[5].splitlines()[-1])['mark']['w'],.1)
         self.assertEqual(json.dumps(self.project),before)
+        self.assertEqual(self.timeline.delivery.read(self.project)['1'*32]['status'],'queued')
         with self.assertRaises(ValueError):
             self.service.send(self.params)
         self.run_cli.assert_called_once()
@@ -72,11 +77,20 @@ class NoteDispatchTests(unittest.TestCase):
         self.assertTrue(self.service.send(self.params)['warning'])
 
     def test_command_size(self):
-        note = dict(time=0,text='长'*2000)
+        note = dict(id='1'*32,time=0,text='长'*2000)
         msg=mod.review_message(self.project,[note]*3000)
         self.assertIn('3000',msg)
         self.assertIn('list_annotations',msg)
         self.assertLess(len(msg),1000)
+
+    def test_selected_notes_only(self):
+        self.project['notes'].append(dict(id='3'*32,time=1,done=False,text='out of scope'))
+        with self.assertRaises(ValueError):
+            self.service.send({**self.params,'notes':['2'*32]})
+        self.service.send({**self.params,'notes':['1'*32]})
+        message=self.run_cli.call_args.args[0][5]
+        self.assertIn('1'*32,message)
+        self.assertNotIn('out of scope',message)
 
 
 if __name__=='__main__':

@@ -79,10 +79,18 @@ main{min-height:0;display:flex;flex:1}
 #ratio{height:26px;padding:0 7px;border-radius:5px;gap:4px;background:var(--bar);font-size:12px}
 body.large #viewer{position:fixed;inset:0;z-index:20;background:var(--bg)}
 body.large #stage{background:var(--bg)}
-#library{position:relative;display:flex;flex-direction:column;flex:none;background:var(--bg);width:clamp(254px,26vw,364px);border-right:1px solid var(--line);overflow:hidden}
+#library{position:relative;display:flex;flex-direction:column;flex:none;background:var(--bg);width:clamp(214px,23.5vw,324px);border-right:1px solid var(--line);overflow:hidden}
 .libTitle{gap:9px;font-weight:600;padding:16px 15px 13px;font-size:14px}
 .libTitle span,#num{font-size:11px;background:#eae6de;border-radius:5px;padding:0 5px;color:#57544c}
-#libClose,#showLib,.libsep{display:none}
+#showLib{flex:none;font-size:12px;gap:6px;color:#574e44;background:var(--bar);padding:0 10px;height:31px}
+#showLib svg{--sz:16px}
+#showLib:hover{background:#ede7da}
+#showLib[aria-expanded=true]{color:#963d24;background:#ffe7db}
+#showLib[aria-expanded=true] #num{color:#8d371e;background:#fff5ed}
+#library.drawer{position:fixed;inset:var(--library-top,58px) auto 0 0;width:min(320px,83vw);z-index:26;box-shadow:8px 0 24px #2c241012}
+#libClose{width:25px;height:25px}
+#app header #projects{flex-shrink:1;overflow:hidden}
+@media(max-width:700px){#showLib{gap:4px;padding-inline:7px}#showLib #num{display:none}}
 #assets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 10px;padding:2px 15px 15px;overflow:auto;align-content:start;align-items:start}
 .asset{min-width:0;cursor:pointer}
 .asset:hover .tile{box-shadow:0 0 0 2px var(--accent)}
@@ -173,6 +181,7 @@ footer{gap:9px;height:29px;font-size:11px;border-top:1px solid var(--line);paddi
 #menu .label{padding:6px 10px}
 #menu svg{--sz:16px;color:var(--muted)}
 #backdrop,#drop{position:fixed;inset:0;background:#3731224d;z-index:25}
+#backdrop{top:var(--library-top,58px)}
 #drop{display:grid;place-content:center;z-index:50;pointer-events:none;background:#fcfaf5f2;outline:dashed 2px var(--accent);outline-offset:-16px}
 #drop div{text-align:center;display:grid;justify-items:center;gap:14px;font-size:16px}
 dialog{margin:auto;width:min(420px,calc(100% - 24px));padding:20px;max-height:calc(100dvh - 24px);overflow:auto;border-radius:14px;background:var(--bg)}
@@ -205,9 +214,6 @@ dialog h2{font-size:16px;flex:auto;font-weight:600}
 kbd{color:#615d54;text-align:right}
 .splash{color:var(--muted);font-size:12px;line-height:1.8;margin-bottom:12px}
 @media(max-width:940px){
- #showLib{display:flex}.libsep{display:block}
- #library{display:none;position:fixed;inset:0 auto 0 0;width:min(330px,93vw);z-index:26}
- #library.open{display:flex}#libClose{display:flex}
  #adjust .clipName{display:none}
  #tools{gap:1px}
 }
@@ -282,16 +288,6 @@ kbd{color:#615d54;text-align:right}
 .tile img{inset:0}
 
 .libHint,#inspector{display:none}
-.roomy main{flex-direction:column}
-.roomy #library{position:relative;inset:auto;order:2;display:flex;z-index:auto;width:100%;border-top:1px solid var(--line);border-right:none;background:var(--bg)}
-.roomy #assets{grid-template-columns:none;grid-template-rows:auto;grid-auto-flow:column;grid-auto-columns:calc((100% - 33px)/4);gap:11px;overflow-x:auto;overflow-y:hidden;padding:2px 16px 15px}
-.roomy .libTitle{padding:14px 16px 12px;font-size:13px}
-.roomy .libHint{display:block;font-size:11px;font-weight:400}
-.roomy .libfoot,.roomy #showLib,.roomy .libsep,.roomy #libClose,.roomy #assets>.addTile{display:none}
-.roomy #assets>.addTile:only-child{display:flex}
-.roomy #assets .assetName{margin-top:4px}
-.roomy .tile button{opacity:0}
-.roomy .asset:hover button,.roomy .asset:focus-within button{opacity:1}
 .roomy #adjust{gap:8px;padding:0 14px}
 .roomy #adjust button:not(.icon){background:var(--bar);height:32px;padding:0 10px}
 .roomy #adjust #properties span,.roomy #adjust #scale span{display:inline}
@@ -334,7 +330,6 @@ kbd{color:#615d54;text-align:right}
  .roomy #tools #soundTool span,.roomy #tools #titleTool span,.roomy #adjust #properties span,.roomy #adjust #scale span{display:none}
  .roomy #adjust,.extended #adjust{gap:5px;padding-left:10px;padding-right:10px}
  .roomy #adjust button:not(.icon){padding:0 7px}
- .roomy #assets{grid-auto-columns:calc((100% - 22px)/3)}
  .roomy .controls{gap:2px}
  .roomy .viewBtns{gap:2px}
  .roomy .time{font-size:11px}

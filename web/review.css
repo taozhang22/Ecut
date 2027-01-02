@@ -1,4 +1,25 @@
 #transport{container:transport / inline-size}
+#allNotes:hover{color:#a7371d;background:#ffe3d6}
+.clipComment{position:absolute;bottom:5px;left:6px;gap:4px;height:21px;min-width:23px;max-width:calc(100% - 24px);padding:0 6px;border-radius:5px;background:#181a20dc;box-shadow:0 1px 3px #0003;color:#fff;font:500 11px/1 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.selected .clipComment{left:12px}
+.clipComment.hasNotes{background:#ffede2;color:#9d3017;font-weight:650}
+.clipComment.resolved{background:#e1f3ed;color:#226658}
+.clipComment:hover:not(:disabled),.clipComment:focus-visible{color:#76240f;background:#fff6ee}
+#allNotes{height:25px;padding:0 8px;font-size:12px;background:#ede8de;color:#60594e}
+@media(max-height:710px){
+ .clip:has(.clipComment) .clipCaption{top:3px;line-height:17px}
+ .clipComment{bottom:3px}
+}
+@media(max-width:770px){
+ #tools #copy span,#tools #remove span{display:none}
+}
+@media(max-width:565px){
+ .roomy #tools #soundTool span,.roomy #tools #titleTool span,#tools #soundTool span,#tools #titleTool span{display:none}
+}
+@media(max-width:520px){
+ .roomy #tools button:not(.icon){padding-inline:5px}
+ .roomy #tools .sep{margin-inline:3px}
+}
 #noteToggle{position:relative;gap:5px;height:30px;padding:0 10px;border-radius:8px;background:#f1ede5;color:#423f38;font-weight:550;font-size:12px}
 #noteToggle:hover:not(:disabled),#noteToggle[aria-expanded=true]{background:#ffe3d6;color:#9f371d}
 #noteCount{font:600 10px/16px "Segoe UI",sans-serif;display:block;min-width:16px;border-radius:9px;position:absolute;top:-5px;right:-5px;padding:0 3px;color:#fff;background:#b63d21;box-shadow:0 0 0 2px var(--bg)}
@@ -6,22 +27,18 @@
  #transport .controls{left:41%;gap:3px}
  #transport .viewBtns{gap:3px}
  #transport #duration,#transport .slash{display:none}
- #transport #noteToggle{padding:0 7px}
 }
 @container transport (max-width:445px){
  #transport .controls{left:36%;gap:0}
  #transport .viewBtns{gap:1px}
  #transport .icon{width:26px}
  #transport .time{font-size:11px}
- #transport #noteToggle{padding:0 6px;gap:3px}
- #transport #noteToggle svg{display:none}
  #transport #ratio{gap:1px;padding:0 4px}
 }
 @container transport (max-width:357px){
  #transport .controls #prev,#transport .controls #next{display:none}
  #transport .controls{left:34%}
 }
-body.reviewing #library,body.reviewing #showLib,body.reviewing .libsep{display:none}
 body.reviewing #viewer{display:grid;grid-template-columns:minmax(0,1fr) clamp(322px,30vw,394px);grid-template-rows:minmax(0,1fr) auto;min-height:0}
 body.reviewing #stage{grid-area:1/1/2/2}
 body.reviewing #playbackBar{grid-area:2/1/3/2}
@@ -34,6 +51,14 @@ body.reviewing #playbackBar{grid-area:2/1/3/2}
 #reviewComposer:focus-within{border-color:#f29270;box-shadow:0 0 0 2px #ffe2d56b}
 #reviewComposer .reviewLine button:not(.primary),.reviewFilters button{height:25px;font-size:12px;border-radius:6px;gap:4px;padding:0 7px}
 #reviewComposer #noteAnchor{font:12px var(--mono);color:#423f38;background:#f1ede5}
+#reviewComposer #noteTarget{gap:4px;flex-wrap:wrap}
+#scopeText{display:inline-flex;align-items:center;height:25px;padding:0 7px;border-radius:6px;color:var(--note-ink);background:var(--wash);font-size:12px;font-weight:600}
+#reviewComposer #noteTarget #noteAnchor{padding:0 5px;gap:4px;font-size:11px}
+#reviewComposer #noteAdjust{color:#736b60;padding:0 3px;gap:1px}
+#noteAdjust[aria-expanded=true] svg{transform:rotate(180deg)}
+#reviewComposer #noteModes{margin:7px 0 2px}
+#reviewComposer #resumeDraft,#reviewComposer #markClear{margin-top:6px}
+#reviewComposer #resumeDraft{background:#f1ede5;color:#5b5349}
 #reviewComposer #noteRange{color:#6c645c;border:1px solid var(--line)}
 #reviewComposer #noteRange[aria-pressed=true],#reviewComposer #markClear{background:var(--wash);border-color:transparent;color:var(--note-ink)}
 #noteBounds{display:flex;align-items:end;gap:8px;margin-top:8px}
@@ -110,12 +135,12 @@ body.reviewing #playbackBar{grid-area:2/1/3/2}
  body.reviewing #scroll{padding-bottom:11px}
 }
 @media(max-width:815px) and (max-height:935px){
- body.reviewing .labels .textrow,body.reviewing #titles,body.reviewing .labels .audiorow,body.reviewing #wave,body.reviewing #tools,body.reviewing footer{display:none}
+ body.reviewing .labels .textrow,body.reviewing #titles,body.reviewing .labels .audiorow,body.reviewing #wave,body.reviewing footer{display:none}
  body.reviewing #viewer{grid-template-rows:minmax(155px,1fr) auto clamp(295px,41vh,377px)}
  body.reviewing #app{min-height:695px}
 }
 @media(max-height:680px) and (min-width:816px){
- body.reviewing #tools,body.reviewing .labels .textrow,body.reviewing #titles,body.reviewing .labels .audiorow,body.reviewing #wave{display:none}
+ body.reviewing .labels .textrow,body.reviewing #titles,body.reviewing .labels .audiorow,body.reviewing #wave{display:none}
  body.reviewing #app{min-height:590px}
 }
 @media(max-width:410px){

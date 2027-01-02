@@ -73,9 +73,13 @@ function Install-EcutPortable {
     }
     $files = @(
         'annotations.py','codex_notes.py','editor.py','mcp_server.py','timeline.py',
+        'changes.py','screening.py','dictation.py',
         'Lucide-LICENSE.txt','README.md','requirements.txt','使用说明.md',
         'web\app.js','web\icons.js','web\index.html','web\logo.svg',
         'web\review.css','web\review.js','web\style.css',
+        'web\changes.js','web\changes.css','web\dictate.js',
+        'web\separate.js','web\separate.css','web\screening.js','web\screening.css',
+        'web\audio_ranges.js','web\audio_ranges.css',
         'demo\lake0.mp4','demo\lake1.mp4','demo\lake2.mp4','demo\water.m4a'
     )
     foreach ($name in $files) {

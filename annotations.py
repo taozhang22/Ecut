@@ -16,7 +16,9 @@ def stamp(p,t):
 def summary(p):
     result=[]
     for n in sorted(p.get('notes',[]),key=lambda n:(n.get('detached',False),n['time'])):
-        if n.get('detached'):
+        if n.get('whole'):
+            result.append(dict(n,clip=None,source=None,sourceTime=None,layoutChanged=False))
+        elif n.get('detached'):
             result.append(dict(n,clip=None))
         else:
             at=stamp(p,n['time'])
@@ -34,6 +36,10 @@ def validate(p):
         seen.add(n['id'])
         if not isinstance(n['text'],str) or not n['text'].strip() or len(n['text'])>2000:raise ValueError('批注需包含 1 至 2000 个字符')
         if not isinstance(n['done'],bool):raise ValueError('批注状态无效')
+        if n.get('reviewStatus') not in (None,'approved','review'):raise ValueError('批注状态无效')
+        if n.get('whole'):
+            n.update(time=0,end=None,clip=None,source=None,sourceTime=None,mark=None,detached=False)
+            continue
         t=float(n['time'])
         end=n.get('end')
         if not math.isfinite(t) or t<0 or (end is not None and (not math.isfinite(end) or end<=t)):
@@ -75,6 +81,15 @@ def change_note(p,o):
     for k in ('text','mark','done'):
         if k in o:n[k]=o[k]
     if 'end' in o:n['end']=None if o['end'] is None else float(o['end'])
+    if 'whole' in o:n['whole']=bool(o['whole'])
+    if 'origin' in o and op=='note_add':n['origin']=o['origin']
+    if 'updated' in o:n['updated']=o['updated']
+    if 'batch' in o:n['batch']=o['batch']
+    if o.get('again') and n.get('text') and o.get('priorText'):
+        n['previous']=(n.get('previous',[])+[o['priorText']])[-8:]
+    if 'done' in o:
+        if o['done'] and 'reviewStatus' in o:n['reviewStatus']=o['reviewStatus']
+        else:n.pop('reviewStatus',None)
     if 'text' not in n:raise ValueError('请填写批注')
     validate(p)
 
@@ -111,7 +126,7 @@ def remap(notes,before,after,o):
             if c['i']-1e-7<=source<=c['o']+1e-7:return left+(source-c['i'])/c['rate']
         return None
     for n in notes:
-        if n.get('detached'):continue
+        if n.get('detached') or n.get('whole'):continue
         start=move(n['time'])
         end=n.get('end')
         if end is not None:

@@ -1,0 +1,79 @@
+/* Keep the same rail height as the film tools at every editor size. */
+#tools #audioRangeBar,#audioRangeHint{display:flex;align-items:center;min-width:0;gap:8px;font-size:12px;white-space:nowrap}
+#editing.audioFocus #tools>:not(#audioRangeBar,#undo,#redo,#zoomControls),
+#editing.audioFocus #adjust>:not(#audioRangeHint){display:none}
+#editing.audioFocus #tools{justify-content:flex-start;gap:4px}
+#tools #audioRangeBar{flex:1}
+#audioRangeTrack{color:#196555;padding:0 4px}
+#audioRangeBar label{display:flex;align-items:center;gap:5px;color:var(--muted)}
+#audioRangeBar input{
+ background:#fffefa;color:var(--ink);font:12px var(--mono);border:1px solid #d8d4ca;border-radius:6px;
+ width:80px;padding:0 7px;height:30px;appearance:textfield;text-align:right
+}
+#audioRangeBar input::-webkit-inner-spin-button{appearance:none;margin:0}
+#audioRangeBar input[aria-invalid=true]{border-color:#c54930}
+#audioRangeBar .rangeDash{display:none}
+#audioRangeLength{color:#216f61;font-variant-numeric:tabular-nums;min-width:64px;text-align:center}
+#tools #audioRangeDelete{
+ background:#176d60;color:white;padding:0 11px;height:30px;gap:5px;border-radius:7px;
+ font-size:12px;font-weight:600
+}
+#tools #audioRangeDelete:hover:enabled{background:#0b544a}
+#tools #audioRangeDelete:disabled{background:#dfe9e5;color:#5a706a;opacity:1}
+#tools #audioRangeExit{margin-right:3px}
+#tools #audioRangeExit,#tools #audioRangeSettings{width:28px;padding:0}
+#adjust #audioRangeHint{color:var(--muted);width:100%}
+#adjust #audioRangeHint svg,#audioRangeName{color:#236b60}
+#audioRangeName{max-width:36%;font-weight:500}
+#audioRangeInfo{overflow:hidden;text-overflow:ellipsis}
+#editing.audioFocus #film .selected{outline:none}
+#editing.audioFocus #film .trim{display:none}
+#editing.audioFocus #film .clipThumb{filter:brightness(.83)}
+#editing.audioFocus #inspector{opacity:.42}
+#lane #audioBlock,#lane .voice{touch-action:none;cursor:crosshair}
+#lane .voice .ellipsis{cursor:grab;z-index:1}
+#lane .voice.moving,#lane .voice.moving .ellipsis{cursor:grabbing}
+#lane #audioBlock .ellipsis{pointer-events:none;z-index:1}
+#lane #audioBlock.rangeActive,#lane .voice.rangeActive{outline:1px solid #116b5b;outline-offset:-1px}
+#lane .audioGap,#lane .audioHighlight{display:block;position:absolute;top:0;bottom:0;min-width:1px;pointer-events:none}
+#lane .audioGap{background:#f4f1ea;border-inline:1px dashed #97aca6}
+#separated .audioGap{background:#edf2f2}
+#lane .audioGap::before{content:"";position:absolute;left:2px;right:2px;top:68%;border-top:1px dotted #bdc8c4}
+#lane .audioHighlight{background:#1a987638;box-shadow:inset 0 0 0 2px #0b745c;border-radius:4px;z-index:2}
+#lane .audioHighlight i{
+ position:absolute;top:0;bottom:0;width:8px;background:#0b745c;cursor:ew-resize;pointer-events:auto;
+ display:flex;align-items:center;justify-content:center
+}
+#lane .audioHighlight i::after{content:"";width:2px;height:36%;background:#fff;border-radius:1px}
+#lane .audioHighlight [data-bound=start]{left:0;border-radius:4px 0 0 4px}
+#lane .audioHighlight [data-bound=finish]{right:0;border-radius:0 4px 4px 0}
+#lane .audioHighlight.narrow [data-bound=start]{left:-5px}
+#lane .audioHighlight.narrow [data-bound=finish]{right:-5px}
+@media(max-width:880px){
+ #audioRangeLength,#audioRangeTrack{display:none}
+ #tools #audioRangeBar{gap:5px}
+ #editing.audioFocus #tools{padding:0 6px;gap:2px}
+}
+@media(max-width:680px){
+ #editing.audioFocus #tools #zoomControls{display:none}
+ #tools #audioRangeBar{justify-content:flex-start}
+ #tools #audioRangeExit{margin-left:auto}
+ #audioRangeName{display:none}
+}
+@media(max-width:530px){
+ #tools #audioRangeBar{gap:3px}
+ #tools #audioRangeBar label span{display:none}
+ #audioRangeBar .rangeDash{display:block}
+ #audioRangeBar input{width:67px;padding:0 4px}
+ #editing.audioFocus #tools #undo,#editing.audioFocus #tools #redo{width:26px}
+ #tools #audioRangeDelete{padding:0 7px}
+ #tools #audioRangeDelete svg{display:none}
+ #tools #audioRangeExit{margin-right:0}
+ #adjust #audioRangeHint{font-size:11px;gap:5px}
+}
+@media(max-width:390px){
+ #editing.audioFocus #tools #redo,#audioRangeBar .rangeUnit{display:none}
+ #editing.audioFocus #tools{padding:0 3px}
+ #tools #audioRangeExit,#tools #audioRangeSettings{width:23px}
+ #audioRangeBar input{width:63px;font-size:11px}
+}

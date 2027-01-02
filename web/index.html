@@ -8,28 +8,52 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="/logo.svg?v=ecut1">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/review.css">
+<link rel="stylesheet" href="/changes.css">
+<link rel="stylesheet" href="/separate.css">
+<link rel="stylesheet" href="/screening.css">
+<link rel="stylesheet" href="/audio_ranges.css">
 <script defer src="/icons.js"></script>
 <script defer src="/review.js"></script>
+<script defer src="/changes.js"></script>
+<script defer src="/separate.js"></script>
+<script defer src="/dictate.js"></script>
+<script defer src="/screening.js"></script>
+<script defer src="/audio_ranges.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
 <div id="app">
 <header>
   <div class="logo"><img src="/logo.svg?v=ecut1" alt="" title="Ecut"><b>Ecut</b></div><i class="sep"></i>
+  <button id="showLib" aria-label="素材" aria-expanded="false" aria-controls="library" title="展开素材"><i data-i="FolderOpen"></i>素材<span id="num"></span></button>
   <button id="projects" title="切换项目、新建或重命名"><span id="name">我的剪辑</span><i data-i="ChevronDown"></i></button>
   <span id="demoMark" title="首次导入视频或图片将自动新建项目">示例</span>
   <div class="spacer"></div>
+  <button id="favorites" aria-label="收藏" title="查看我的收藏" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.4 7 1-5 5 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5-5 7-1Z"/></svg><span>收藏</span><small id="favCount" hidden></small></button>
   <button class="primaryAlt" id="import"><i data-i="Plus"></i>导入</button>
   <button class="primary" id="export"><i data-i="ArrowUpFromLine"></i>导出</button>
 </header>
 <main>
-  <aside id="library">
+  <aside id="library" aria-label="素材库" hidden>
     <div class="libTitle"><i data-i="FolderOpen"></i>素材库 <span id="mediaCount"></span><div class="spacer"></div><small class="libHint">双击添加到时间轴</small><button class="icon" id="libClose" title="收起素材库"><i data-i="X"></i></button></div>
     <div id="assets"></div>
     <div class="libfoot">双击素材添加到时间轴</div>
   </aside>
   <section id="viewer">
    <div id="stage">
+    <div id="currentLabel" class="compareLabel" hidden>
+      <b id="currentVersion"></b>
+      <button class="icon" id="hearCurrent" aria-label="听当前版声音" title="听当前版声音"></button>
+    </div>
+    <div id="oldLabel" class="compareLabel" hidden>
+      <button id="versionPick" title="选择对比版本" aria-haspopup="menu"><span></span><i data-i="ChevronDown" data-size="13"></i></button>
+      <button class="icon" id="hearOld" aria-label="听对比版本声音" title="听对比版本声音"></button>
+    </div>
+    <div id="oldPreview" hidden>
+      <div id="oldMedia"></div><canvas id="oldCaption" aria-hidden="true"></canvas>
+      <img id="oldStill" hidden alt=""><div id="oldStatus" hidden></div>
+      <button id="oldTap" aria-label="同步播放或暂停"></button>
+    </div>
     <div id="screen">
       <div id="players"></div>
       <canvas id="still" hidden aria-hidden="true"></canvas>
@@ -37,6 +61,7 @@
       <div id="previewStatus" hidden role="status"></div>
       <button id="tap" aria-label="预览或暂停"></button>
       <div id="reviewSurface" hidden aria-label="点击标记位置，拖动框选区域"><div id="reviewShapes"></div></div>
+      <button id="currentEmpty" hidden></button>
     </div>
     <button id="blank" hidden>
        <i data-i="FolderPlus" data-size="30"></i>
@@ -59,14 +84,17 @@
       </div>
     </div>
     <div id="transport">
-    <div class="time"><span id="time">00:00.00</span><span class="slash">/</span><span id="duration">00:00.00</span></div>
+    <div class="time"><span id="time">00:00.00</span><span class="slash">/</span><span id="duration">00:00.00</span>
+      <button id="compare" disabled aria-pressed="false" aria-label="与上一版同步对比" title="与上一版同步对比">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M12 2v20M5.5 9h3M15.5 15h3"/></svg><span>对比</span>
+      </button>
+    </div>
     <div class="controls">
       <button id="prev" class="icon" title="上一个剪辑点（↑）"><i data-i="SkipBack"></i></button>
       <button id="play" title="播放 / 暂停（空格）"><i data-i="Play"></i></button>
       <button id="next" class="icon" title="下一个剪辑点（↓）"><i data-i="SkipForward"></i></button>
     </div>
     <div class="viewBtns">
-      <button id="noteToggle" aria-label="批注" aria-expanded="false" title="在预览画面上批注（C）"><i data-i="MessageSquarePlus" data-size="16"></i>批注<span id="noteCount" hidden></span></button>
       <button class="icon" id="mute" title="预览静音（M），不影响导出"><i data-i="Volume2"></i></button>
       <button id="ratio" title="画布比例"><span>16:9</span><i data-i="ChevronDown" data-size="13"></i></button>
       <button class="icon" id="full" title="放大预览（F）"><i data-i="Maximize"></i></button>
@@ -74,12 +102,22 @@
     </div>
    </div>
    <section hidden id="reviewPanel" aria-label="视频批注">
-    <div class="reviewHead"><i data-i="MessageSquareText"></i><b>视频批注</b><span class="spacer"></span><button class="icon" id="reviewClose" aria-label="关闭批注" title="关闭批注（Esc）"><i data-i="X"></i></button></div>
+    <div class="reviewHead"><i data-i="MessageSquareText"></i><b id="reviewTitle">视频批注</b><span class="spacer"></span><button id="allNotes" hidden>全部批注</button><button class="icon" id="reviewClose" aria-label="关闭批注" title="关闭批注（Esc）"><i data-i="X"></i></button></div>
     <div id="reviewComposer">
-      <div class="reviewLine">
-        <button id="noteAnchor" title="返回批注时间"><i data-i="Clock3" data-size="14"></i><span id="noteStamp"></span></button>
-        <button id="noteRange" aria-pressed="false">时间段</button>
+      <div class="reviewLine" id="noteTarget">
+        <span id="scopeText" aria-live="polite">当前画面</span>
+        <button id="noteAnchor" title="返回批注时间"><i data-i="Clock3" data-size="13"></i><span id="noteStamp"></span></button>
         <span class="spacer"></span>
+        <button id="noteAdjust" title="手动调整批注范围" aria-controls="noteModes" aria-expanded="false">调整<i data-i="ChevronDown" data-size="12"></i></button>
+      </div>
+      <div class="reviewLine" id="noteModes" hidden>
+        <button id="noteFrame" aria-pressed="true">当前画面</button>
+        <button id="noteClip" aria-pressed="false">整个片段</button>
+        <button id="noteRange" aria-pressed="false">时间段</button>
+        <button id="noteWhole" aria-pressed="false">全片</button>
+      </div>
+      <div class="reviewLine">
+        <button id="resumeDraft" hidden title="返回上一条暂存的批注"><i data-i="CornerDownLeft" data-size="13"></i><span>返回草稿</span></button>
         <button id="markClear" title="移除画面标记" hidden><span></span><i data-i="X" data-size="13"></i></button>
       </div>
       <div id="noteBounds" hidden>
@@ -89,7 +127,10 @@
       </div>
       <textarea rows="3" maxlength="2000" id="noteText" aria-label="修改意见" placeholder="写下你想怎么改…"></textarea>
       <div id="noteError" role="status" hidden></div>
-      <div class="reviewLine composerEnd"><span id="noteTips">点击画面标记，拖动框选</span><button id="noteReset" hidden>取消</button><span class="spacer"></span><button class="primary" id="noteSubmit" title="保存批注（Ctrl + Enter）">保存批注</button></div>
+      <div class="reviewLine composerEnd"><span id="noteTips">点击画面标记，拖动框选</span><button id="noteReset" hidden>取消</button><span class="spacer"></span>
+        <button id="wMic" title="语音批注，在本机识别普通话" aria-label="语音批注" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg><span>语音</span></button>
+        <button class="primary" id="noteSubmit" title="保存批注（Ctrl + Enter）">保存批注</button>
+      </div>
     </div>
     <div class="reviewLine reviewFilters">
       <button class="reviewFilter" data-state="all">全部</button>
@@ -111,15 +152,29 @@
 </main>
 <section id="editing">
   <nav id="tools">
-   <button id="undo" class="icon" title="撤销（Ctrl Z）"><i data-i="Undo2"></i></button>
-   <button id="redo" class="icon" title="重做（Ctrl Shift Z）"><i data-i="Redo2"></i></button>
+   <button id="undo" class="icon" aria-label="撤销" title="撤销（Ctrl + Z）"><i data-i="Undo2"></i><span>撤销</span></button>
+   <button id="redo" class="icon" aria-label="恢复" title="恢复（Ctrl + Shift + Z 或 Ctrl + Y）"><i data-i="Redo2"></i><span>恢复</span></button>
+   <div id="audioRangeBar" role="group" aria-label="音频选区" hidden>
+    <strong id="audioRangeTrack"></strong>
+    <label><span>从</span><input id="audioRangeIn" type="number" step="0.001" min="0" aria-label="选区开始时间（秒）" title="时间轴起点（秒）"></label>
+    <span class="rangeDash">–</span>
+    <label><span>到</span><input id="audioRangeOut" type="number" step="0.001" min="0" aria-label="选区结束时间（秒）" title="时间轴终点（秒）"></label>
+    <span class="rangeUnit">秒</span>
+    <output id="audioRangeLength" for="audioRangeIn audioRangeOut"></output>
+    <button id="audioRangeDelete" title="删除音频选区并保留空白（Delete / Backspace）" disabled><i data-i="Trash2" data-size="14"></i>删除选区</button>
+    <button id="audioRangeSettings" class="icon" title="调整该音轨" aria-label="调整该音轨"><i data-i="SlidersHorizontal" data-size="16"></i></button>
+    <button id="audioRangeExit" class="icon" title="退出音频选区（Esc）" aria-label="退出音频选区"><i data-i="X" data-size="16"></i></button>
+   </div>
    <i class="sep"></i>
    <button id="split" title="在播放头处分割（S）"><i data-i="Scissors"></i><span>分割</span></button>
+   <button id="mergeTool" title="合并相邻片段（Shift + M）" aria-label="合并片段" disabled><i data-i="GalleryHorizontalEnd"></i><span>合并</span></button>
    <button id="copy" title="复制片段（Ctrl D）"><i data-i="Copy"></i><span>复制</span></button>
    <button id="remove" title="删除片段（Delete）"><i data-i="Trash2"></i><span>删除</span></button>
+   <button id="noteToggle" aria-label="批注" aria-expanded="false" aria-controls="reviewPanel" title="画面、片段或时间段批注"><i data-i="MessageSquarePlus" data-size="16"></i><span>批注</span><span id="noteCount" hidden></span></button>
    <i class="sep"></i>
    <button id="titleTool" title="片段文字（T）"><i data-i="Type"></i><span>文字</span></button>
    <button id="soundTool" title="添加或调整音频"><i data-i="Music2"></i><span>音频</span></button>
+   <button id="detachTool" title="分离选中片段的原声（Shift + A）" aria-label="分离音频" disabled><i data-i="AudioLines"></i><span>分离音频</span></button>
    <div class="spacer"></div>
    <div id="zoomControls">
     <button class="icon" id="zoomOut" title="缩小时间轴"><i data-i="Minus"></i></button>
@@ -133,6 +188,7 @@
       <div class="ruler"><i data-i="Timer" data-size="15"></i></div>
       <button id="videoLabel" class="filmrow" title="调整片段"><i data-i="Film"></i></button>
       <button id="soundLabel" class="audiorow" title="音轨"><i data-i="AudioLines"></i></button>
+      <button id="separatedLabel" hidden title="管理分离音频" aria-label="管理分离音频"><i data-i="AudioLines"></i></button>
       <button id="textLabel" class="textrow" title="文字"><i data-i="Type"></i></button>
     </div>
     <div id="scroll">
@@ -140,6 +196,7 @@
         <div class="ruler" id="ticks"></div>
         <div class="filmrow" id="film"></div>
         <div class="audiorow" id="wave"></div>
+        <div id="separated" hidden></div>
         <div class="textrow" id="titles"></div>
         <div id="needle"><span></span></div>
       </div>
@@ -159,8 +216,7 @@
     <div class="commit" hidden id="trimCommit"><button id="trimCancel">取消</button><button id="trimSave" class="primary">应用裁剪</button></div>
   </section>
   <div id="adjust">
-    <button id="showLib" title="打开素材库"><i data-i="FolderOpen"></i>素材库<span id="num"></span></button>
-    <i class="sep libsep"></i>
+    <div id="audioRangeHint" hidden><i data-i="AudioLines" data-size="16"></i><b id="audioRangeName" class="ellipsis"></b><span id="audioRangeInfo"></span></div>
     <div class="clipName"><i data-i="Film"></i><span id="clipName"></span></div>
     <button id="properties" title="片段属性、精确裁剪及移动"><i data-i="SlidersHorizontal"></i><span>调整</span></button>
     <button id="speed" title="变速"><i data-i="Gauge"></i><span>1.0×</span></button>

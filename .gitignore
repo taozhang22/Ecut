@@ -2,6 +2,11 @@
 /本地项目/
 /成片/
 /临时文件/
+/portrait/libs/
+*.onnx
+*.safetensors
+*.pt
+*.pth
 *.lnk
 *.log
 *.tmp
