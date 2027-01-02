@@ -16,7 +16,8 @@
  #playbackBar #transport .controls{position:absolute;left:50%;transform:translateX(-50%)}
 }
 @container transport (max-width:640px){
- #transport #duration,#transport .slash{display:none}
+ #transport #duration,#transport .slash,#transport #portraitTool span{display:none}
+ #transport #portraitTool{width:27px;padding:0}
  #transport .time{gap:5px}
 }
 @container transport (max-width:495px){
@@ -35,7 +36,7 @@
 @container transport (max-width:293px){
  #compare{padding:0 4px}
  #transport #ratio{padding:0 2px;font-size:10px}
- #playbackBar #transport .icon{width:22px}
+ #playbackBar #transport .icon,#transport #portraitTool{width:22px}
 }
 #oldPreview{position:absolute;transform:translate(-50%,-50%);border-radius:5px;overflow:hidden;background:black;box-shadow:0 2px 18px #3a2d1618}
 #oldMedia,#oldMedia video,#oldMedia img,#oldCaption,#oldStill,#oldTap,#oldStatus,#currentEmpty{

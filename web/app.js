@@ -99,9 +99,11 @@ function accept(state,reset=false){
  clearTimeout(savingView);
  pause(false);
  const isNew=!P||state.id!==P.id;
+ if(isNew||state.revision!==P.revision)window.stylePlayer?.close();
  if(P&&isNew){updateActivity(true);review.leave()}
  if(isNew||reset||state.revision!==P.revision)clearPick();
  P=state.project;A=state.assets;canUndo=state.canUndo;canRedo=state.canRedo;
+ styleHistory.load(isNew);
  eventKey=state.event.key;
  if(isNew||reset)$('zoom').value=0;
  if(isNew||!P.clips.length){preview.clear();$('players').replaceChildren();activeEl=null}
@@ -407,6 +409,7 @@ function tick(){
  syncAudio();updateClock();raf=requestAnimationFrame(tick)
 }
 function play(){
+ if(window.stylePlayer?.active())window.stylePlayer.close();
  if(!P||!comparison.total()||busy)return;
  if(picked.size){clearPick();tracks();setControls();review.previewTarget()}
  if(playing){pause();return}
@@ -474,6 +477,7 @@ function setControls(){
  $('volume').disabled=!c||!A[c.src].audio;
  $('volume').title=$('volume').disabled?'当前片段没有原声':'调整片段原声';
  separated.controls(c);
+ $('portraitTool').disabled=!P.clips.length;
  $('scale').querySelector('span').textContent=c?.fill?'填充':'适应';
  $('details').textContent=P.clips.length+' 个片段　·　'+P.ratio+'　·　'+timecode(duration(),false)
  const many=picked.size>1;
@@ -952,4 +956,5 @@ review.init();
 comparison.init();
 separated.init();
 audioRanges.init();
+on('portraitTool',styleHistory.start);
 start();

@@ -1,0 +1,21 @@
+#portraitTool{background:#faeae0;color:#963c22;font-weight:600;font-size:12px;gap:5px;padding:0 8px;height:28px}
+#portraitTool:hover:not(:disabled){background:#ffdfd0}
+#portraitTool[aria-busy=true]{color:#086556;background:#e2f3ed}
+#noteList .proofCard{border:1px solid #e6dcd1;border-radius:12px;background:#fffefa;padding:12px;display:flex;flex-direction:column;gap:9px;flex:none;font-size:13px;color:#312c28;line-height:1.5}
+.proofMeta,.proofTitle{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.proofMeta{font-size:11px;color:#756a5f}
+.proofMeta span{font-size:12px;color:#147560;font-weight:600}
+.proofTitle b{font-weight:650;font-size:15px}
+.proofCard button.proofCompare,.proofJob button{flex:none;padding:0 10px;height:29px;gap:5px;background:#fbe4d7;border:1px solid transparent;color:#91341b;font-size:13px;font-weight:600}
+.proofCard button.proofCompare:hover,.proofJob button:hover{background:#ffd4bf}
+.proofLooks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.proofLooks span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:4px 2px;color:#284e48;background:#e5f0ee;border-radius:5px}
+.proofLooks span:nth-child(2){color:#825636;background:#faecdc}
+.proofLooks span:nth-child(3){color:#364d67;background:#e2eaf3}
+.proofLooks span:nth-child(4){color:#735139;background:#f0e8d8}
+.proofCard summary{cursor:pointer;color:#715844;font-size:12px}
+.proofCard ul{padding:0 0 0 16px;margin:6px 0 0;font-size:12px;line-height:1.6}
+.proofCard li+li{margin-top:4px}
+.proofCard small{color:#7b7064;font-size:11px}
+.proofJob progress{width:100%;accent-color:#127561;height:7px}
+@media(max-width:840px){#transport #portraitTool span{display:none}#transport #portraitTool{width:27px;padding:0}}

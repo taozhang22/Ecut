@@ -288,6 +288,8 @@ const review=(()=>{
   });
   $('noteList').onclick=e=>{
    const b=e.target.closest('button');if(!b||busy)return;
+   if(b.dataset.styleRecord){styleHistory.compare(b.dataset.styleRecord);return}
+   if(b.hasAttribute('data-style-retry')){styleHistory.start();return}
    if(b.hasAttribute('data-more')){filter='done';list();$('noteList').scrollTop=0;return}
    if(!b.dataset.do)return;
    const n=find(b.closest('.noteItem')?.dataset.id);if(!n)return;
@@ -494,6 +496,7 @@ const review=(()=>{
  }
  function list(){
   changePanel.remember();
+  const styleCount=scope===null?styleHistory.count():0;
   const group=scopedNotes(),todo=group.filter(n=>!n.done).length;
   const done=changePanel.items(group,scope===null);
   const extra=done.length+todo-group.length;
@@ -501,7 +504,7 @@ const review=(()=>{
   document.querySelectorAll('.reviewFilter').forEach(b=>{
    const key=b.dataset.state;
    b.setAttribute('aria-pressed',String(filter===key));
-   b.textContent=({all:'全部 '+(done.length+todo),todo:'待处理 '+todo,done:'已处理 '+done.length})[key]
+   b.textContent=({all:'全部 '+(done.length+todo+styleCount),todo:'待处理 '+todo,done:'已处理 '+(done.length+styleCount)})[key]
   });
   $('reviewPanel').classList.toggle('showDone',filter==='done');
   $('copyNotes').disabled=!pending().length;
@@ -514,7 +517,7 @@ const review=(()=>{
     '<button class="noteTime" data-do="open">'+timing(n)+'</button>'+(tag?'<small>'+tag+'</small>':'')+
     '<span class="spacer"></span>'+btn('write','编辑批注','Pencil')+btn('delete','删除批注','Trash2')+'</div>'
   }
-  let html=rows.map(({n,g})=>{
+  let html=(scope===null&&filter!=='todo'?styleHistory.cards(filter):'')+rows.map(({n,g})=>{
    if(g)return changePanel.card(g,n,n?header(n):'',timing);
    const active=n.id===chosen;
    return '<article class="noteItem'+(n.done?' done':'')+(active?' current':'')+'" role="listitem" data-id="'+n.id+'">'+header(n)+
@@ -586,5 +589,11 @@ const review=(()=>{
   }
   return false
  }
- return {init,load,leave,get editing(){return editing()},markers,clock,key,clipBadge,followSelection,timelineTarget,previewTarget,configure,copy,close:()=>{if(opened)toggle(false)}}
+ function showStyles(){
+  if(hasWork()||sending||submitting||dictation.active)return false;
+  if(!opened)toggle(true);
+  if(!opened)return false;
+  scope=null;intent='frame';filter='done';chosen='';composer();list();$('noteList').scrollTop=0;return true
+ }
+ return {init,load,leave,showStyles,refreshStyles(){if(opened)list()},get editing(){return editing()},markers,clock,key,clipBadge,followSelection,timelineTarget,previewTarget,configure,copy,close:()=>{if(opened)toggle(false)}}
 })();

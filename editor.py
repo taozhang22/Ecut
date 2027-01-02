@@ -2,7 +2,9 @@
 import base64, contextlib, datetime, json, math, os, re, shutil, subprocess as sp, tempfile, threading, time, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import urlsplit, unquote
+from urllib.parse import urlsplit, unquote, parse_qs
+from copy import deepcopy
+from styles import Styles
 import sys
 from timeline import Timeline, length, total, can_join, RevisionConflict
 from codex_notes import CodexNotes
@@ -400,6 +402,31 @@ def render(job,data,destination=None):
         job.update(status='error',message=str(e))
     finally:render_lock.release()
 
+def render_proof(job,project,destination):
+    if not render_lock.acquire(False):
+        raise ValueError('请等待当前导出或合并完成后重试')
+    # render releases the shared lock in its finally block.
+    render(job,dict(project=project,height=540,fps=30),destination)
+
+style_library=Styles(DATA,render_proof,ff,flags)
+
+def style_action(data,desktop):
+    with timeline.lock:
+        p=timeline.active
+        if data.get('id')!=p['id'] or data.get('expected')!=p['revision']:
+            raise RevisionConflict('时间线已更新，请在最新工程上重新预览')
+        op=data.get('action')
+        if op=='start':
+            return style_library.start(deepcopy(p))
+        if op=='list':
+            return style_library.list(p)
+        if op=='plan' and desktop:
+            rid=data.get('record')
+            plan=style_library.plan(p['id'],rid)
+            return dict(plan=plan,folder=str(DATA/'风格预览'/p['id']/rid),
+                        sameRevision=plan['project']['revision']==p['revision'])
+    raise ValueError('无法读取风格记录')
+
 def merge_action(data):
     with timeline.lock:
         p=timeline.active
@@ -520,14 +547,22 @@ class Handler(BaseHTTPRequestHandler):
             if not self.validhost():return self.send_error(403)
             p=urlsplit(self.path).path
             if p=='/api/events':return self.push_updates()
+            if p=='/api/style-video':
+                q=parse_qs(urlsplit(self.path).query,max_num_fields=3)
+                pid=q['project'][0]
+                with timeline.lock:
+                    if timeline.active['id']!=pid:return self.send_error(404)
+                video=style_library.media(pid,q['record'][0],q['code'][0])
+                return self.stream(video,'video/mp4')
             static={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript; charset=utf-8'),'/style.css':('style.css','text/css; charset=utf-8'),'/icons.js':('icons.js','text/javascript; charset=utf-8'),'/logo.svg':('logo.svg','image/svg+xml')}
             if p in static:
                 name,kind=static[p]
                 return self.stream(ROOT/'web'/name,kind,False)
-            if p in ('/screening.js','/screening.css','/dictate.js','/audio_ranges.js','/audio_ranges.css'):
+            if p in ('/screening.js','/screening.css','/dictate.js','/audio_ranges.js','/audio_ranges.css',
+                     '/styles.js','/styles.css','/style_history.js','/style_history.css'):
                 return self.stream(ROOT/'web'/p[1:],('text/css' if p.endswith('.css') else 'text/javascript')+'; charset=utf-8',False)
             if p=='/api/health':
-                return self.send({'version':'2.2','activities':sum(j.get('status')=='rendering' for j in list(jobs.values())),
+                return self.send({'version':'2.3','activities':sum(j.get('status')=='rendering' for j in list(jobs.values()))+int(style_library.busy()),
                                   'manualEditing':timeline.action({'action':'poll'})['manualEditing']})
             if p=='/review.js':return self.stream(ROOT/'web'/'review.js','text/javascript; charset=utf-8',False)
             if p=='/review.css':return self.stream(ROOT/'web'/'review.css','text/css; charset=utf-8',False)
@@ -584,6 +619,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(recognize(self.rfile.read(n)))
             if n>48*1024*1024:raise ValueError('工程内容过大')
             data=json.loads(self.rfile.read(n))
+            if p=='/api/styles':return self.send(style_action(data,not self.headers.get('Origin')))
             if p=='/api/codex':
                 if self.headers.get('Origin')!=URL or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':
                     return self.send_error(403)
