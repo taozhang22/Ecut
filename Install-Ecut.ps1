@@ -74,6 +74,7 @@ function Install-EcutPortable {
     $files = @(
         'annotations.py','codex_notes.py','editor.py','mcp_server.py','timeline.py',
         'changes.py','screening.py','dictation.py',
+        'live.py','live_client.py','web\live.js','web\live.css',
         'styles.py','web\styles.js','web\styles.css','web\style_history.js','web\style_history.css',
         'Lucide-LICENSE.txt','README.md','requirements.txt','使用说明.md',
         'web\app.js','web\icons.js','web\index.html','web\logo.svg',

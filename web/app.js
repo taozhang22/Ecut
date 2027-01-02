@@ -52,13 +52,41 @@ const ver=()=>({id:P.id,expected:P.revision});
 const clientId=crypto.randomUUID();
 let lease=null,serial=0,renewAt=0,dialogDirty=false,syncSerial=0,deliveryVersion=0,localInput=0,localViewUntil=0;
 let events=null,reconnectTimer,refreshQueued=false;
+let liveSerial=-1,lastSignal=null;
+function currentSignal(s){
+ return !!(s&&P&&s.id===P.id&&s.revision===P.revision&&s.syncSerial===syncSerial&&
+  s.deliveryVersion===deliveryVersion&&s.eventKey===eventKey)
+}
+function refreshLive(state){
+ // A frame may have arrived while the project snapshot was in flight.
+ const s=currentSignal(lastSignal)&&lastSignal.liveSerial>state.liveSerial?lastSignal:state;
+ if(!P||s.id!==P.id||s.revision!==P.revision||s.syncSerial!==syncSerial||
+    !Number.isSafeInteger(s.liveSerial)||s.liveSerial<=liveSerial||!('live' in s)||
+    (s.live&&s.live.revision!==P.revision))return;
+ liveSerial=s.liveSerial;
+ window.livePreview?.update(s.live)
+}
 function subscribe(){
  if(events||typeof EventSource==='undefined')return;
  clearTimeout(reconnectTimer);
  const channel=events=new EventSource('/api/events');
- channel.onmessage=()=>{
+ channel.onmessage=message=>{
   if(channel!==events)return;
-  // Notifications only invalidate a read. Only a version-checked snapshot may render.
+  let s;
+  try{s=JSON.parse(message.data)}catch{}
+  if(s&&typeof s.id==='string'&&Number.isSafeInteger(s.syncSerial)&&
+     Number.isSafeInteger(s.revision)&&Number.isSafeInteger(s.liveSerial)&&'live' in s){
+   const prev=lastSignal;
+   if(stale(s)||s.syncSerial<prev?.syncSerial)return;
+   const repeat=prev&&s.id===prev.id&&s.revision===prev.revision&&s.syncSerial===prev.syncSerial&&
+    s.deliveryVersion===prev.deliveryVersion&&s.eventKey===prev.eventKey;
+   if(!repeat||s.liveSerial>prev.liveSerial)lastSignal=s;
+   if(currentSignal(s)){refreshLive(s);return}
+   // Only the first notification for a new editor state invalidates a read.
+   // Later frames for that state must not starve its poll or full snapshot.
+   if(repeat)return;
+  }
+  // All editor changes still require a version-checked snapshot.
   refreshQueued=true;sync()
  };
  channel.onerror=()=>{
@@ -99,7 +127,10 @@ function accept(state,reset=false){
  clearTimeout(savingView);
  pause(false);
  const isNew=!P||state.id!==P.id;
- if(isNew||state.revision!==P.revision)window.stylePlayer?.close();
+ if(isNew||state.revision!==P.revision){
+  window.stylePlayer?.close();
+  window.livePreview?.clear()
+ }
  if(P&&isNew){updateActivity(true);review.leave()}
  if(isNew||reset||state.revision!==P.revision)clearPick();
  P=state.project;A=state.assets;canUndo=state.canUndo;canRedo=state.canRedo;
@@ -123,6 +154,7 @@ function accept(state,reset=false){
  if(!P.sound){music.pause();music.removeAttribute('src');delete music.dataset.id}
  else if(music.dataset.id!==P.sound.src){music.src='/media/'+P.sound.src;music.dataset.id=P.sound.src}
  separated.load();comparison.load(state,isNew);review.load(isNew,!!state.codexBatch);library();sizeScreen();tracks();sizeScreen();refreshPlayer(true);setControls();updateClock();status();
+ refreshLive(state);
  if(isNew)separated.refreshCount();
  return true
 }
@@ -174,13 +206,18 @@ async function sync(){
    if(!accept(state))return;
    status('时间线已同步 · 第 '+P.revision+' 版','CheckCheck');
    if(resume&&current<duration()-.01)play();
-  }else if(poll.event.key!==eventKey){
+  }else{
+   const command=poll.event.key!==eventKey;
    eventKey=poll.event.key;
-   if(performance.now()<localViewUntil)return;
-   pause(false);seek(poll.event.time,false);
-   if(poll.event.action==='play')play()
-  }else if($('status').textContent.includes('断开'))status()
-  syncSerial=Math.max(syncSerial,poll.syncSerial??0)
+   syncSerial=Math.max(syncSerial,poll.syncSerial??0);
+   refreshLive(poll);
+   if(command){
+    if(performance.now()<localViewUntil)return;
+    window.livePreview?.hide();
+    pause(false);seek(poll.event.time,false);
+    if(poll.event.action==='play')play()
+   }else if($('status').textContent.includes('断开'))status()
+  }
  }catch{if(!blocked())status('本机连接已断开','Info')}
  finally{polling=false;if(refreshQueued)queueMicrotask(sync)}
 }
@@ -409,6 +446,7 @@ function tick(){
  syncAudio();updateClock();raf=requestAnimationFrame(tick)
 }
 function play(){
+ window.livePreview?.hide();
  if(window.stylePlayer?.active())window.stylePlayer.close();
  if(!P||!comparison.total()||busy)return;
  if(picked.size){clearPick();tracks();setControls();review.previewTarget()}

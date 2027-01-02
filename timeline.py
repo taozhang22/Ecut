@@ -5,6 +5,7 @@ import threading, math, re,uuid,json,time,os
 import annotations
 import changes
 import screening
+from live import LivePreview
 
 def uid():return uuid.uuid4().hex
 def length(c):return (c['o']-c['i'])/c['rate']
@@ -282,6 +283,9 @@ class Timeline:
         self.event={'key':'','action':'pause'}
         self.active=None
         self.sync_serial=time.time_ns()//1_000_000
+        self.live=LivePreview()
+        self.live_serial=self.sync_serial
+        self._showing_live=False
         # These are transient UI gestures, never project data or undo state.
         self.manual_activity={}
         self.delivery=screening.Delivery(self)
@@ -303,16 +307,44 @@ class Timeline:
         tmp.replace(self.current)
         self.active=p
         self.sync_serial=max(self.sync_serial+1,time.time_ns()//1_000_000)
+        # All commits (including undo and redo) also go through switch.
+        self.live.clear()
+        self._showing_live=False
+        self.live_serial=max(self.live_serial+1,time.time_ns()//1_000_000)
         self.notify_views()
 
     def notify_views(self):
         with self.updates:
             self.updates.notify_all()
 
+    def update_live(self,data):
+        # Separate from action(): only the desktop-only endpoint may publish.
+        with self.lock:
+            if not isinstance(data,dict):raise ValueError('实时预览请求无效')
+            p=self.active
+            if (type(data.get('expected')) is not int or data.get('id')!=p['id']
+                    or data['expected']!=p['revision']):
+                raise RevisionConflict('时间线已更新，请重新读取工程再预览。')
+            result=self.live.update(p,data)
+            self._showing_live=bool(result)
+            self.live_serial=max(self.live_serial+1,time.time_ns()//1_000_000)
+            self.notify_views()
+            return result
+
+    def live_state(self):
+        with self.lock:
+            status=self.live.view(self.active)
+            if self._showing_live and status is None:
+                # Inactivity expires an image without a final message from the renderer.
+                self._showing_live=False
+                self.live_serial=max(self.live_serial+1,time.time_ns()//1_000_000)
+                self.notify_views()
+            return dict(liveSerial=self.live_serial,live=status)
+
     def view_signal(self):
-        # Only a change notification. Actual media, drafts and project state stay in /api/action.
+        # No media payloads or writer credentials are included in this notification.
         return dict(id=self.active['id'],revision=self.active['revision'],syncSerial=self.sync_serial,
-                    deliveryVersion=self.delivery.serial,eventKey=self.event['key'])
+                    deliveryVersion=self.delivery.serial,eventKey=self.event['key'],**self.live_state())
 
     def wait_for_views(self,previous,timeout=12):
         with self.updates:
@@ -357,6 +389,7 @@ class Timeline:
         p=self.active
         out={'id':p['id'],'revision':p['revision'],'view':self.view,'event':self.event,'duration':round(total(p),6),'deliveryVersion':self.delivery.serial}
         out['syncSerial']=self.sync_serial
+        out.update(self.live_state())
         out['manualEditing']=self.manual_busy()
         if full:
             _,hist=self.stacks()

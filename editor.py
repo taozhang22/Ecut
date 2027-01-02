@@ -492,6 +492,25 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
     def validhost(self):
         return self.headers.get('Host')==f'{HOST}:{PORT}' and self.headers.get('Origin',URL)==URL
+    def live_frame(self):
+        jpeg=None
+        try:
+            q=parse_qs(urlsplit(self.path).query,strict_parsing=True,keep_blank_values=True,max_num_fields=3)
+            pid,key,frame=q['project'][0],q['key'][0],q['frame'][0]
+            if valid(pid) and valid(key) and re.fullmatch('[1-9][0-9]{0,15}',frame):
+                with timeline.lock:
+                    if pid==timeline.active['id']:
+                        jpeg=timeline.live.image(timeline.active,key,int(frame))
+        except (KeyError,ValueError):
+            pass
+        self.send_response(200 if jpeg else 404)
+        self.send_header('Content-Type','image/jpeg' if jpeg else 'application/octet-stream')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('Content-Length',str(len(jpeg) if jpeg else 0))
+        self.end_headers()
+        if jpeg:self.wfile.write(jpeg)
     def stream(self,path,kind,cache=True):
         size=path.stat().st_size
         r=re.fullmatch(r'bytes=(\d*)-(\d*)',self.headers.get('Range',''))
@@ -547,6 +566,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.validhost():return self.send_error(403)
             p=urlsplit(self.path).path
             if p=='/api/events':return self.push_updates()
+            if p=='/api/live-frame':return self.live_frame()
             if p=='/api/style-video':
                 q=parse_qs(urlsplit(self.path).query,max_num_fields=3)
                 pid=q['project'][0]
@@ -559,10 +579,10 @@ class Handler(BaseHTTPRequestHandler):
                 name,kind=static[p]
                 return self.stream(ROOT/'web'/name,kind,False)
             if p in ('/screening.js','/screening.css','/dictate.js','/audio_ranges.js','/audio_ranges.css',
-                     '/styles.js','/styles.css','/style_history.js','/style_history.css'):
+                     '/styles.js','/styles.css','/style_history.js','/style_history.css','/live.js','/live.css'):
                 return self.stream(ROOT/'web'/p[1:],('text/css' if p.endswith('.css') else 'text/javascript')+'; charset=utf-8',False)
             if p=='/api/health':
-                return self.send({'version':'2.3','activities':sum(j.get('status')=='rendering' for j in list(jobs.values()))+int(style_library.busy()),
+                return self.send({'version':'2.4','activities':sum(j.get('status')=='rendering' for j in list(jobs.values()))+int(style_library.busy()),
                                   'manualEditing':timeline.action({'action':'poll'})['manualEditing']})
             if p=='/review.js':return self.stream(ROOT/'web'/'review.js','text/javascript; charset=utf-8',False)
             if p=='/review.css':return self.stream(ROOT/'web'/'review.css','text/css; charset=utf-8',False)
@@ -593,6 +613,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self.validhost() or self.headers.get('X-Editor')!='frame':return self.send_error(403)
             n=int(self.headers.get('Content-Length',0))
             p=urlsplit(self.path).path
+            if p=='/api/live':
+                if 'Origin' in self.headers:return self.send_error(403)
+                if n>3*1024*1024:return self.send({'error':'预览请求过大'},413)
+                if n<=0 or len(self.headers.get_all('Content-Length',[]))!=1 or 'Transfer-Encoding' in self.headers:
+                    raise ValueError('预览请求长度无效')
+                return self.send(timeline.update_live(json.loads(self.rfile.read(n))))
             if p=='/api/import':
                 name=unquote(self.headers.get('X-Name','')).split('/')[-1].split('\\')[-1][:255]
                 ext=Path(name).suffix.lower()[1:]

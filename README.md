@@ -1,6 +1,24 @@
-# Ecut 2.3
+# Ecut 2.4
 
 Ecut 是一款在电脑本地运行的视频剪辑器。打开浏览器就能在时间轴上剪辑，也可以通过 MCP 让 Codex 调整片段、查看批注和导出 MP4。
+
+## 在右侧看实时修改
+
+Codex 在外部渲染时，可把当前处理好的画面和进度持续发到 Ecut 的预览框。播放、拖动或编辑时，预览会收起。点「查看实时」可再次展开。正式提交后，右侧同步显示新时间线。切换工程或修改版本后，旧预览自动失效。
+
+渲染脚本可在 Ecut 目录使用以下方式接入。先用 `get_timeline` 取得当前工程和版本。每次传入本次处理后的一张 PIL 图片或 JPEG 字节，进度为 0 到 100。
+
+```python
+from live_client import LivePreview
+
+with LivePreview(project_id, revision, message="正在调整画面") as live:
+    for image, percent in render():
+        if live.stopped:
+            break
+        live.frame(image, progress=percent)
+```
+
+MCP 也可使用 `live_preview`。先发 `start`，用返回的 token 和 nextSeq 发送 `frame` 及本机 JPEG 的绝对路径 imagePath，最后发送 `finish` 或 `cancel`。预览仅在本机内存保存最新一帧，停止更新两分钟后失效。重新核对工程后再用 `edit_timeline` 提交，手动改动优先。
 
 ## 一次对比四种全片风格
 

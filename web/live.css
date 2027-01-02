@@ -1,0 +1,39 @@
+/* A non-interactive picture leaves transport, timeline and review controls intact. */
+#livePreview{
+ position:absolute;inset:0;z-index:4;pointer-events:none;container:liveMonitor / inline-size;
+}
+#viewer.styleReview #livePreview{display:none}
+body.comparing #livePreview.liveCompact .liveBar{top:auto;bottom:6px}
+#livePreview .livePicture{
+ position:absolute;inset:0;display:block;background:var(--bg);padding:4px 6px;
+}
+#livePreview .livePicture img{display:block;width:100%;height:100%;object-fit:contain;border-radius:6px}
+#livePreview .liveBar{
+ position:absolute;top:10px;left:12px;display:flex;align-items:center;gap:8px;
+ max-width:calc(100% - 24px);padding:5px 6px 8px 12px;overflow:hidden;border-radius:13px;
+ background:rgb(31 30 27 / 89%);color:#fffdf6;box-shadow:0 2px 9px #25190720;
+ font-size:12px;line-height:18px;white-space:nowrap;
+}
+#livePreview .liveHeading{font-weight:600}
+#livePreview .liveMessage{color:#ede9e2;max-width:40ch;overflow:hidden;text-overflow:ellipsis}
+#livePreview .liveDot{width:7px;height:7px;flex:none;background:#ff9473;border-radius:50%}
+#livePreview .livePercent{color:#ffd0ba;font:600 12px var(--mono)}
+#livePreview .liveSwitch{
+ pointer-events:auto;flex:none;background:#ffffff21;color:inherit;font-size:12px;
+ height:25px;line-height:1;padding:0 9px;border-radius:8px;
+}
+#livePreview .liveSwitch:hover{background:#ffffff3a;color:#fff}
+#livePreview .liveMeter{
+ position:absolute;bottom:0;left:0;right:0;height:3px;background:#ffffff26;
+}
+#livePreview .liveFill{display:block;height:100%;background:var(--accent);transition:width .16s linear}
+#livePreview.liveCompact .liveBar{right:10px;left:auto;padding:3px 4px 6px 9px;gap:6px;border-radius:11px}
+#livePreview.liveCompact .liveMessage,#livePreview.liveCompact .liveHeading{display:none}
+@container liveMonitor (max-width:400px){
+ #livePreview .liveBar{top:6px;left:6px;max-width:calc(100% - 12px);gap:6px;padding-left:8px}
+ #livePreview .liveHeading{display:none}
+}
+@container liveMonitor (max-width:220px){
+ #livePreview .liveMessage,#livePreview .liveDot{display:none}
+}
+@media (prefers-reduced-motion:reduce){#livePreview .liveFill{transition:none}}
